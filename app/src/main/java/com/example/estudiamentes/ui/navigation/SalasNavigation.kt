@@ -11,12 +11,14 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.estudiamentes.data.EstudioTrackerRepository
 import com.example.estudiamentes.ui.screens.CreateSalaScreen
 import com.example.estudiamentes.ui.screens.SalaEstandarScreen
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import com.example.estudiamentes.ui.screens.SalasScreen
 import com.example.estudiamentes.ui.screens.SearchSalaScreen
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
 
 private object SalasRoutes {
     const val INICIO = "salas_inicio"
@@ -29,6 +31,7 @@ private object SalasRoutes {
 fun SalasNavigation(paddingValues: PaddingValues) {
 
     val navController = rememberNavController()
+    val trackerRepository = remember { EstudioTrackerRepository() }
 
     NavHost(
         navController = navController,
@@ -124,6 +127,42 @@ fun SalasNavigation(paddingValues: PaddingValues) {
                             nombreSala = "Error al cargar la sala"
                             esAdmin = false
                         }
+                }
+            }
+
+            DisposableEffect(groupId) {
+                val tiempoEntradaMillis = System.currentTimeMillis()
+                onDispose {
+                    val segundosEnSala = (System.currentTimeMillis() - tiempoEntradaMillis) / 1000L
+                    if (groupId.isNotBlank() && segundosEnSala >= 10L) {
+                        val etiquetaSala = if (
+                            nombreSala.isNotBlank() &&
+                            nombreSala != "Cargando sala..." &&
+                            nombreSala != "Sala no encontrada" &&
+                            nombreSala != "Error al cargar la sala"
+                        ) {
+                            nombreSala
+                        } else {
+                            groupId
+                        }
+
+                        trackerRepository.registrarSesionEstudio(
+                            segundosEstudiados = segundosEnSala,
+                            modo = "SALA",
+                            detalle = etiquetaSala
+                        )
+
+                        val uid = FirebaseAuth.getInstance().currentUser?.uid
+                        if (!uid.isNullOrBlank()) {
+                            val horasAñadir = segundosEnSala / 3600.0
+                            FirebaseFirestore.getInstance()
+                                .collection("groups")
+                                .document(groupId)
+                                .collection("members")
+                                .document(uid)
+                                .update("studyHours", FieldValue.increment(horasAñadir))
+                        }
+                    }
                 }
             }
 

@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.estudiamentes.data.EstudioTrackerRepository
 import com.example.estudiamentes.data.ProfileRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
@@ -49,6 +50,7 @@ fun EstudioScreen(
     val context = LocalContext.current
     val db = remember { FirebaseFirestore.getInstance() }
     val profileRepository = remember { ProfileRepository() }
+    val trackerRepository = remember { EstudioTrackerRepository() }
     val currentUserId = FirebaseAuth.getInstance().currentUser?.uid ?: ""
 
     val prefs = remember {
@@ -110,6 +112,11 @@ fun EstudioScreen(
         } else if (segundosRestantes == 0 && estaActivo) {
             if (faseActual == "ESTUDIO") {
                 val minutosCompletados = (tiempoTotalSegundos / 60).coerceAtLeast(1)
+                trackerRepository.registrarSesionEstudio(
+                    segundosEstudiados = tiempoTotalSegundos.toLong(),
+                    modo = "INDIVIDUAL",
+                    detalle = presetActual.nombre
+                )
                 guardarHorasEstudioEnSalas(db, currentUserId, tiempoTotalSegundos, context)
                 profileRepository.registrarCosechaEstudio(context, minutosCompletados) { nuevasM, nuevaR, ganadas ->
                     manzanas = nuevasM
@@ -383,13 +390,20 @@ fun EstudioScreen(
                     onClick = {
                         if (faseActual == "ESTUDIO") {
                             val segundosEstudiados = tiempoTotalSegundos - segundosRestantes
+                            if (segundosEstudiados >= 10) {
+                                trackerRepository.registrarSesionEstudio(
+                                    segundosEstudiados = segundosEstudiados.toLong(),
+                                    modo = "INDIVIDUAL",
+                                    detalle = presetActual.nombre
+                                )
+                            }
                             if (segundosEstudiados >= 60) {
                                 guardarHorasEstudioEnSalas(db, currentUserId, segundosEstudiados, context)
                             }
                             if (segundosEstudiados > 0) {
                                 Toast.makeText(
                                     context,
-                                    "Sesión cancelada: completa el bloque para cosechar 🍎",
+                                    "Tiempo registrado. Completa el bloque para cosechar 🍎",
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
