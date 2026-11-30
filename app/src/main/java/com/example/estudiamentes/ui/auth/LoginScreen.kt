@@ -1,5 +1,8 @@
 package com.example.estudiamentes.ui.auth
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -21,12 +25,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.estudiamentes.R
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
 fun LoginScreen(
     authViewModel: AuthViewModel,
     onNavigateToSignUp: () -> Unit = {},
     onNavigateToForgotPassword: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     val authState by authViewModel.authState.collectAsState()
@@ -127,21 +139,27 @@ fun LoginScreen(
                         contentDescription = "Google",
                         modifier = Modifier
                             .size(28.dp)
-                            .clickable { }
+                            .clickable(enabled = authState !is AuthState.Loading) {
+                                authViewModel.signInWithGoogle(context)
+                            }
                     )
                     Image(
                         painter = painterResource(id = R.drawable.ic_facebook),
                         contentDescription = "Facebook",
                         modifier = Modifier
                             .size(28.dp)
-                            .clickable { }
+                            .clickable(enabled = authState !is AuthState.Loading) {
+                                authViewModel.signInWithFacebook(activity)
+                            }
                     )
                     Image(
                         painter = painterResource(id = R.drawable.ic_microsoft),
                         contentDescription = "Microsoft",
                         modifier = Modifier
                             .size(26.dp)
-                            .clickable { }
+                            .clickable(enabled = authState !is AuthState.Loading) {
+                                authViewModel.signInWithMicrosoft(activity)
+                            }
                     )
                 }
 
@@ -209,7 +227,6 @@ fun LoginScreen(
                         indication = null
                     ) {},
                 contentAlignment = Alignment.Center
-
             ) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(55.dp),

@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">EstudiaMentes</string>
+    <string name="web_client_id">TU_WEB_CLIENT_ID_DE_FIREBASE.apps.googleusercontent.com</string>
 </resources>

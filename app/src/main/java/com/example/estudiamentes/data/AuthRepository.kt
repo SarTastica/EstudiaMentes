@@ -1,6 +1,10 @@
 package com.example.estudiamentes.data
 
+import android.app.Activity
+import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 
 class AuthRepository {
@@ -78,6 +82,103 @@ class AuthRepository {
                         task.exception?.message ?: "No se ha podido iniciar sesión"
                     )
                 }
+            }
+    }
+
+    fun signInWithCredential(
+        credential: AuthCredential,
+        onResult: (Boolean, Boolean?, String?) -> Unit
+    ) {
+        firebaseAuth.signInWithCredential(credential)
+            .addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    val user = task.result?.user
+                    if (user == null) {
+                        firebaseAuth.signOut()
+                        onResult(false, null, "No se ha podido obtener el usuario")
+                        return@addOnCompleteListener
+                    }
+                    verificarOCrearUsuarioSocial(user, onResult)
+                } else {
+                    onResult(
+                        false,
+                        null,
+                        task.exception?.localizedMessage ?: "Error al autenticar con proveedor externo"
+                    )
+                }
+            }
+    }
+
+    fun signInWithOAuthProvider(
+        activity: Activity,
+        providerId: String,
+        scopes: List<String> = emptyList(),
+        onResult: (Boolean, Boolean?, String?) -> Unit
+    ) {
+        val providerBuilder = OAuthProvider.newBuilder(providerId)
+        if (scopes.isNotEmpty()) {
+            providerBuilder.setScopes(scopes)
+        }
+        val provider = providerBuilder.build()
+
+        val pendingResultTask = firebaseAuth.pendingAuthResult
+        if (pendingResultTask != null) {
+            pendingResultTask
+                .addOnSuccessListener { authResult ->
+                    val user = authResult.user
+                    if (user != null) {
+                        verificarOCrearUsuarioSocial(user, onResult)
+                    } else {
+                        onResult(false, null, "No se pudo obtener el usuario")
+                    }
+                }
+                .addOnFailureListener { e ->
+                    onResult(false, null, e.localizedMessage ?: "Error al completar inicio de sesión")
+                }
+        } else {
+            firebaseAuth.startActivityForSignInWithProvider(activity, provider)
+                .addOnSuccessListener { authResult ->
+                    val user = authResult.user
+                    if (user != null) {
+                        verificarOCrearUsuarioSocial(user, onResult)
+                    } else {
+                        onResult(false, null, "No se pudo obtener el usuario")
+                    }
+                }
+                .addOnFailureListener { e ->
+                    onResult(false, null, e.localizedMessage ?: "Inicio de sesión cancelado o fallido")
+                }
+        }
+    }
+
+    private fun verificarOCrearUsuarioSocial(
+        user: FirebaseUser,
+        onResult: (Boolean, Boolean?, String?) -> Unit
+    ) {
+        val userDocRef = firestore.collection("users").document(user.uid)
+        userDocRef.get()
+            .addOnSuccessListener { document ->
+                if (document.exists()) {
+                    val perfilCompleto = document.getBoolean("perfilCompleto") ?: false
+                    onResult(true, perfilCompleto, null)
+                } else {
+                    val userData = hashMapOf(
+                        "correo" to (user.email ?: ""),
+                        "name" to (user.displayName ?: ""),
+                        "foto" to user.photoUrl?.toString(),
+                        "perfilCompleto" to false
+                    )
+                    userDocRef.set(userData)
+                        .addOnSuccessListener {
+                            onResult(true, false, null)
+                        }
+                        .addOnFailureListener {
+                            onResult(true, false, null)
+                        }
+                }
+            }
+            .addOnFailureListener {
+                onResult(true, false, null)
             }
     }
 }

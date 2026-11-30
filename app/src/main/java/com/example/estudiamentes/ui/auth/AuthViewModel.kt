@@ -1,10 +1,20 @@
-
 package com.example.estudiamentes.ui.auth
 
+import android.app.Activity
+import android.content.Context
 import android.util.Patterns
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.estudiamentes.R
 import com.example.estudiamentes.data.AuthRepository
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,6 +66,100 @@ class AuthViewModel : ViewModel() {
                 _authState.value = AuthState.Error(
                     error ?: "Ha ocurrido un error al registrarse"
                 )
+            }
+        }
+    }
+
+    fun signInWithGoogle(context: Context) {
+        viewModelScope.launch {
+            _authState.value = AuthState.Loading
+            try {
+                val credentialManager = CredentialManager.create(context)
+                val googleIdOption = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(context.getString(R.string.web_client_id))
+                    .setAutoSelectEnabled(false)
+                    .build()
+
+                val request = GetCredentialRequest.Builder()
+                    .addCredentialOption(googleIdOption)
+                    .build()
+
+                val result = credentialManager.getCredential(
+                    request = request,
+                    context = context
+                )
+
+                val credential = result.credential
+                if (credential is CustomCredential &&
+                    credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                ) {
+                    val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
+                    val firebaseCredential = GoogleAuthProvider.getCredential(googleIdTokenCredential.idToken, null)
+
+                    authRepository.signInWithCredential(firebaseCredential) { success, perfilCompleto, error ->
+                        if (success) {
+                            _authState.value = AuthState.Success(
+                                message = "Sesión iniciada con Google",
+                                perfilCompleto = perfilCompleto
+                            )
+                        } else {
+                            _authState.value = AuthState.Error(error ?: "Error al iniciar sesión con Google")
+                        }
+                    }
+                } else {
+                    _authState.value = AuthState.Error("Tipo de credencial de Google no compatible")
+                }
+            } catch (_: GetCredentialCancellationException) {
+                _authState.value = AuthState.Idle
+            } catch (_: NoCredentialException) {
+                _authState.value = AuthState.Error("No hay cuentas de Google disponibles en este dispositivo")
+            } catch (e: Exception) {
+                _authState.value = AuthState.Error(e.localizedMessage ?: "Error con Google Sign-In")
+            }
+        }
+    }
+
+    fun signInWithFacebook(activity: Activity?) {
+        if (activity == null) {
+            _authState.value = AuthState.Error("No se pudo iniciar la actividad de autenticación")
+            return
+        }
+        _authState.value = AuthState.Loading
+        authRepository.signInWithOAuthProvider(
+            activity = activity,
+            providerId = "facebook.com",
+            scopes = listOf("email", "public_profile")
+        ) { success, perfilCompleto, error ->
+            if (success) {
+                _authState.value = AuthState.Success(
+                    message = "Sesión iniciada con Facebook",
+                    perfilCompleto = perfilCompleto
+                )
+            } else {
+                _authState.value = AuthState.Error(error ?: "No se pudo iniciar sesión con Facebook")
+            }
+        }
+    }
+
+    fun signInWithMicrosoft(activity: Activity?) {
+        if (activity == null) {
+            _authState.value = AuthState.Error("No se pudo iniciar la actividad de autenticación")
+            return
+        }
+        _authState.value = AuthState.Loading
+        authRepository.signInWithOAuthProvider(
+            activity = activity,
+            providerId = "microsoft.com",
+            scopes = listOf("email", "profile", "openid")
+        ) { success, perfilCompleto, error ->
+            if (success) {
+                _authState.value = AuthState.Success(
+                    message = "Sesión iniciada con Microsoft",
+                    perfilCompleto = perfilCompleto
+                )
+            } else {
+                _authState.value = AuthState.Error(error ?: "No se pudo iniciar sesión con Microsoft")
             }
         }
     }
