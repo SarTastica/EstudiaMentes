@@ -3,6 +3,7 @@ package com.example.estudiamentes.ui.auth
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +25,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.estudiamentes.R
+import com.facebook.CallbackManager
+import com.facebook.FacebookCallback
+import com.facebook.FacebookException
+import com.facebook.login.LoginManager
+import com.facebook.login.LoginResult
+import com.google.firebase.auth.FacebookAuthProvider
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -42,6 +49,32 @@ fun LoginScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     val authState by authViewModel.authState.collectAsState()
+
+    val callbackManager = remember { CallbackManager.Factory.create() }
+    val facebookLauncher = rememberLauncherForActivityResult(
+        contract = LoginManager.getInstance().createLogInActivityResultContract(callbackManager, null)
+    ) { }
+
+    DisposableEffect(callbackManager) {
+        val loginManager = LoginManager.getInstance()
+        loginManager.registerCallback(callbackManager, object : FacebookCallback<LoginResult> {
+            override fun onSuccess(result: LoginResult) {
+                val credential = FacebookAuthProvider.getCredential(result.accessToken.token)
+                authViewModel.signInWithFacebookCredential(credential)
+            }
+
+            override fun onCancel() {
+                authViewModel.resetState()
+            }
+
+            override fun onError(error: FacebookException) {
+                authViewModel.onFacebookError(error.localizedMessage ?: "Error al iniciar sesión con Facebook")
+            }
+        })
+        onDispose {
+            loginManager.unregisterCallback(callbackManager)
+        }
+    }
 
     val backgroundGradient = Brush.verticalGradient(
         colors = listOf(
@@ -140,7 +173,7 @@ fun LoginScreen(
                         modifier = Modifier
                             .size(28.dp)
                             .clickable(enabled = authState !is AuthState.Loading) {
-                                authViewModel.signInWithGoogle(context)
+                                authViewModel.signInWithGoogle(activity)
                             }
                     )
                     Image(
@@ -149,7 +182,7 @@ fun LoginScreen(
                         modifier = Modifier
                             .size(28.dp)
                             .clickable(enabled = authState !is AuthState.Loading) {
-                                authViewModel.signInWithFacebook(activity)
+                                facebookLauncher.launch(listOf("email", "public_profile"))
                             }
                     )
                     Image(

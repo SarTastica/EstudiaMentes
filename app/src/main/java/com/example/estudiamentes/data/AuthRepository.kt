@@ -113,41 +113,49 @@ class AuthRepository {
         activity: Activity,
         providerId: String,
         scopes: List<String> = emptyList(),
+        customParameters: Map<String, String> = emptyMap(),
         onResult: (Boolean, Boolean?, String?) -> Unit
     ) {
-        val providerBuilder = OAuthProvider.newBuilder(providerId)
-        if (scopes.isNotEmpty()) {
-            providerBuilder.setScopes(scopes)
-        }
-        val provider = providerBuilder.build()
+        try {
+            val providerBuilder = OAuthProvider.newBuilder(providerId)
+            if (scopes.isNotEmpty()) {
+                providerBuilder.setScopes(scopes)
+            }
+            if (customParameters.isNotEmpty()) {
+                providerBuilder.addCustomParameters(customParameters)
+            }
+            val provider = providerBuilder.build()
 
-        val pendingResultTask = firebaseAuth.pendingAuthResult
-        if (pendingResultTask != null) {
-            pendingResultTask
-                .addOnSuccessListener { authResult ->
-                    val user = authResult.user
-                    if (user != null) {
-                        verificarOCrearUsuarioSocial(user, onResult)
-                    } else {
-                        onResult(false, null, "No se pudo obtener el usuario")
+            val pendingResultTask = firebaseAuth.pendingAuthResult
+            if (pendingResultTask != null) {
+                pendingResultTask
+                    .addOnSuccessListener { authResult ->
+                        val user = authResult.user
+                        if (user != null) {
+                            verificarOCrearUsuarioSocial(user, onResult)
+                        } else {
+                            onResult(false, null, "No se pudo obtener el usuario")
+                        }
                     }
-                }
-                .addOnFailureListener { e ->
-                    onResult(false, null, e.localizedMessage ?: "Error al completar inicio de sesión")
-                }
-        } else {
-            firebaseAuth.startActivityForSignInWithProvider(activity, provider)
-                .addOnSuccessListener { authResult ->
-                    val user = authResult.user
-                    if (user != null) {
-                        verificarOCrearUsuarioSocial(user, onResult)
-                    } else {
-                        onResult(false, null, "No se pudo obtener el usuario")
+                    .addOnFailureListener { e ->
+                        onResult(false, null, e.localizedMessage ?: "Error al completar inicio de sesión")
                     }
-                }
-                .addOnFailureListener { e ->
-                    onResult(false, null, e.localizedMessage ?: "Inicio de sesión cancelado o fallido")
-                }
+            } else {
+                firebaseAuth.startActivityForSignInWithProvider(activity, provider)
+                    .addOnSuccessListener { authResult ->
+                        val user = authResult.user
+                        if (user != null) {
+                            verificarOCrearUsuarioSocial(user, onResult)
+                        } else {
+                            onResult(false, null, "No se pudo obtener el usuario")
+                        }
+                    }
+                    .addOnFailureListener { e ->
+                        onResult(false, null, e.localizedMessage ?: "Inicio de sesión cancelado o fallido")
+                    }
+            }
+        } catch (e: Exception) {
+            onResult(false, null, e.localizedMessage ?: "No se pudo abrir la pantalla de autenticación")
         }
     }
 
