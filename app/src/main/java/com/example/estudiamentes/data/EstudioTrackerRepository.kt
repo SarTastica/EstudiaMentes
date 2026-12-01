@@ -1,3 +1,4 @@
+
 package com.example.estudiamentes.data
 
 import com.google.firebase.auth.FirebaseAuth
@@ -19,13 +20,18 @@ class EstudioTrackerRepository(
         detalle: String = "",
         onComplete: ((Boolean) -> Unit)? = null
     ) {
-        val uid = auth.currentUser?.uid ?: return
-        if (segundosEstudiados < 10L) {
+        val uid = auth.currentUser?.uid
+
+        if (uid == null || segundosEstudiados < 10L) {
             onComplete?.invoke(false)
             return
         }
 
-        val hoy = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        val hoy = SimpleDateFormat(
+            "yyyy-MM-dd",
+            Locale.getDefault()
+        ).format(Date())
+
         val minutosExactos = segundosEstudiados / 60.0
         val horasExactas = segundosEstudiados / 3600.0
 
@@ -44,18 +50,59 @@ class EstudioTrackerRepository(
         userRef.collection("sesionesEstudio")
             .add(sesionData)
             .addOnSuccessListener {
+
+                // Actualizar estadísticas individuales
                 userRef.set(
                     mapOf(
-                        "segundosEstudioTotal" to FieldValue.increment(segundosEstudiados),
-                        "horasEstudioTotal" to FieldValue.increment(horasExactas),
+                        "segundosEstudioTotal" to
+                                FieldValue.increment(segundosEstudiados),
+
+                        "horasEstudioTotal" to
+                                FieldValue.increment(horasExactas),
+
                         "ultimaFechaEstudio" to hoy
                     ),
                     SetOptions.merge()
                 )
+
+                // Actualizar horas en todos los grupos
+                actualizarHorasEnSalas(uid, horasExactas)
+
                 onComplete?.invoke(true)
             }
             .addOnFailureListener {
                 onComplete?.invoke(false)
+            }
+    }
+
+    private fun actualizarHorasEnSalas(
+        uid: String,
+        horasAñadir: Double
+    ) {
+        db.collection("groups")
+            .whereArrayContains("memberIds", uid)
+            .get()
+            .addOnSuccessListener { snapshot ->
+
+                if (snapshot.isEmpty) return@addOnSuccessListener
+
+                val batch = db.batch()
+
+                for (grupo in snapshot.documents) {
+                    val miembroRef = grupo.reference
+                        .collection("members")
+                        .document(uid)
+
+                    batch.set(
+                        miembroRef,
+                        mapOf(
+                            "studyHours" to FieldValue.increment(horasAñadir)
+                        ),
+                        SetOptions.merge()
+                    )
+                }
+
+                batch.commit()
             }
     }
 }

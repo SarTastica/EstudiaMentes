@@ -24,12 +24,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.estudiamentes.data.StudyStats
+import com.example.estudiamentes.data.StudyStatsRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import kotlin.math.floor
-
-// TODO: Cuando tengamos el temporizador y se guarden los tiempos
-// en una colección, hacer que la gráfica muestre los datos reales.
+import kotlin.math.ceil
 
 @Composable
 fun ProfileScreen(
@@ -39,11 +38,11 @@ fun ProfileScreen(
 ) {
     var username by remember { mutableStateOf("Cargando...") }
     var photoUrl by remember { mutableStateOf<String?>(null) }
+    var stats by remember { mutableStateOf<StudyStats?>(null) }
 
-    // Recuperar los datos del usuario desde Firestore
-    LaunchedEffect(Unit) {
-        val uid = FirebaseAuth.getInstance().currentUser?.uid
+    val uid = FirebaseAuth.getInstance().currentUser?.uid
 
+    LaunchedEffect(uid) {
         if (uid != null) {
             FirebaseFirestore.getInstance()
                 .collection("users")
@@ -60,10 +59,21 @@ fun ProfileScreen(
                 .addOnFailureListener {
                     username = "Usuario"
                 }
+
+            StudyStatsRepository().obtenerEstadisticas { resultado ->
+                stats = resultado
+            }
         } else {
             username = "Usuario"
+            stats = null
         }
     }
+
+    val dailyHours = stats?.segundosPorDia?.map {
+        it / 3600f
+    } ?: List(7) { 0f }
+
+    val dailyGoal = stats?.horasPorDia?.toFloat() ?: 0f
 
     Column(
         modifier = Modifier
@@ -72,6 +82,7 @@ fun ProfileScreen(
             .padding(paddingValues)
     ) {
 
+        // Título
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -87,7 +98,7 @@ fun ProfileScreen(
             )
         }
 
-        // Botones de cerrar sesión y editar perfil
+        // Botones
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -114,7 +125,7 @@ fun ProfileScreen(
             }
         }
 
-        // Avatar y nombre de usuario
+        // Avatar y nombre
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -183,10 +194,8 @@ fun ProfileScreen(
                 Spacer(modifier = Modifier.height(20.dp))
 
                 WeeklyStudyChart(
-                    dailyHours = listOf(
-                        2f, 3.5f, 1.5f, 3f, 2.5f, 4f, 1f
-                    ),
-                    dailyGoal = 4f
+                    dailyHours = dailyHours,
+                    dailyGoal = dailyGoal
                 )
             }
         }
@@ -200,8 +209,13 @@ fun WeeklyStudyChart(
 ) {
     val days = listOf("L", "M", "X", "J", "V", "S", "D")
 
-    val maxHours = dailyGoal.coerceAtLeast(1f)
-    val numberOfHours = floor(maxHours).toInt()
+    // La escala se adapta al objetivo y al máximo estudiado.
+    val maxObserved = dailyHours.maxOrNull() ?: 0f
+    val maxHours = ceil(
+        maxOf(dailyGoal, maxObserved, 1f)
+    ).coerceAtLeast(1f)
+
+    val numberOfHours = maxHours.toInt()
 
     val chartColor = BluePrimary
     val notebookBlue = BlueLight
@@ -215,7 +229,7 @@ fun WeeklyStudyChart(
                 .fillMaxWidth()
                 .height(210.dp)
         ) {
-            // Eje Y: números de las horas
+            // Eje Y
             Box(
                 modifier = Modifier
                     .width(30.dp)
@@ -247,7 +261,7 @@ fun WeeklyStudyChart(
                 val chartWidth = size.width - rightSpace
                 val chartHeight = size.height
 
-                // Líneas horizontales
+                // Líneas horizontales del eje Y
                 for (hour in 0..numberOfHours) {
                     val y = chartHeight * (1f - hour / maxHours)
 
@@ -259,7 +273,20 @@ fun WeeklyStudyChart(
                     )
                 }
 
-                // Puntos de la gráfica
+                // Línea horizontal del objetivo diario
+                if (dailyGoal > 0f && dailyGoal <= maxHours) {
+                    val goalY = chartHeight *
+                            (1f - dailyGoal / maxHours)
+
+                    drawLine(
+                        color = Color(0xFF70D4B8),
+                        start = Offset(0f, goalY),
+                        end = Offset(chartWidth, goalY),
+                        strokeWidth = 2.dp.toPx()
+                    )
+                }
+
+                // Puntos correspondientes a las horas reales
                 val points = dailyHours.take(7).mapIndexed { index, hours ->
                     val x = chartWidth * index / 6f
                     val y = chartHeight *
@@ -308,7 +335,7 @@ fun WeeklyStudyChart(
             }
         }
 
-        // Eje X: días de la semana
+        // Eje X
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -322,6 +349,48 @@ fun WeeklyStudyChart(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Leyenda
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(pointYellow)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = "Horas estudiadas",
+                    fontSize = 11.sp,
+                    color = TextDark
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(16.dp)
+                        .height(3.dp)
+                        .background(Color(0xFF70D4B8))
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = "Objetivo diario",
+                    fontSize = 11.sp,
+                    color = TextDark
                 )
             }
         }

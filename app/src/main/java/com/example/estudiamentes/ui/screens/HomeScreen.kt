@@ -19,12 +19,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.estudiamentes.data.StudyStats
+import com.example.estudiamentes.data.StudyStatsRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import androidx.compose.ui.graphics.drawscope.Stroke
+import java.util.Calendar
 
 private val HomeBackground = Color(0xFFF5F7FA)
 private val HomeBlue = Color(0xFF5A9BFF)
@@ -32,14 +35,42 @@ private val HomeDark = Color(0xFF1A1F36)
 private val HomeMint = Color(0xFF70D4B8)
 private val HomeLightBlue = Color(0xFFE8F1FF)
 
+private val weekDays = listOf("L", "M", "X", "J", "V", "S", "D")
+private val weekDayCodes = listOf("L", "M", "X", "J", "V", "S", "D")
+
+private fun formatStudyTime(totalSeconds: Long): String {
+    val totalMinutes = (totalSeconds + 59) / 60
+
+    val hours = totalMinutes / 60
+    val minutes = totalMinutes % 60
+
+    return when {
+        hours > 0 -> "${hours}h ${minutes} min"
+        else -> "${minutes} min"
+    }
+}
+
+private fun currentDayCode(): String {
+    return when (Calendar.getInstance().get(Calendar.DAY_OF_WEEK)) {
+        Calendar.MONDAY -> "L"
+        Calendar.TUESDAY -> "M"
+        Calendar.WEDNESDAY -> "X"
+        Calendar.THURSDAY -> "J"
+        Calendar.FRIDAY -> "V"
+        Calendar.SATURDAY -> "S"
+        Calendar.SUNDAY -> "D"
+        else -> ""
+    }
+}
+
 @Composable
 fun HomeScreen(
     paddingValues: PaddingValues = PaddingValues(0.dp),
     onContinue: () -> Unit = {}
 ) {
     var username by remember { mutableStateOf("User1") }
+    var stats by remember { mutableStateOf<StudyStats?>(null) }
 
-    // Obtener el nombre del usuario que ha iniciado sesión.
     val uid = FirebaseAuth.getInstance().currentUser?.uid
 
     LaunchedEffect(uid) {
@@ -53,7 +84,53 @@ fun HomeScreen(
                         ?.takeIf { it.isNotBlank() }
                         ?: "User1"
                 }
+
+            StudyStatsRepository().obtenerEstadisticas { resultado ->
+                stats = resultado
+            }
+        } else {
+            stats = null
         }
+    }
+
+    val segundosHoy = stats?.segundosHoy ?: 0L
+    val horasObjetivo = stats?.horasPorDia ?: 0.0
+    val diasSeleccionados = stats?.diasEstudio
+        ?.map { it.uppercase() }
+        ?.toSet()
+        ?: emptySet()
+
+    val codigoHoy = currentDayCode()
+    val hoyTieneObjetivo = codigoHoy in diasSeleccionados
+
+    val objetivoDiarioSegundos = if (hoyTieneObjetivo) {
+        (horasObjetivo * 3600).toLong()
+    } else {
+        0L
+    }
+
+    val progresoDiario = if (objetivoDiarioSegundos > 0L) {
+        (segundosHoy.toFloat() / objetivoDiarioSegundos)
+            .coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    val segundosRestantes = (objetivoDiarioSegundos - segundosHoy)
+        .coerceAtLeast(0L)
+
+    val segundosPorDia = stats?.segundosPorDia ?: List(7) { 0L }
+    val totalSemanal = segundosPorDia.sum()
+
+    val diasConObjetivo = weekDayCodes.count { it in diasSeleccionados }
+    val objetivoSemanalSegundos =
+        (horasObjetivo * 3600 * diasConObjetivo).toLong()
+
+    val progresoSemanal = if (objetivoSemanalSegundos > 0L) {
+        (totalSemanal.toFloat() / objetivoSemanalSegundos)
+            .coerceIn(0f, 1f)
+    } else {
+        0f
     }
 
     Column(
@@ -65,6 +142,7 @@ fun HomeScreen(
             .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
+
         // 1. SALUDO
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -110,7 +188,8 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Rueda de progreso con tiempo de ejemplo.
+
+                // Círculo de progreso diario
                 Box(
                     modifier = Modifier.size(116.dp),
                     contentAlignment = Alignment.Center
@@ -130,7 +209,7 @@ fun HomeScreen(
                         drawArc(
                             color = HomeBlue,
                             startAngle = -90f,
-                            sweepAngle = 270f,
+                            sweepAngle = 360f * progresoDiario,
                             useCenter = false,
                             style = Stroke(
                                 width = 11.dp.toPx(),
@@ -140,8 +219,8 @@ fun HomeScreen(
                     }
 
                     Text(
-                        text = "3h 45 min",
-                        fontSize = 15.sp,
+                        text = formatStudyTime(segundosHoy),
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = HomeDark
                     )
@@ -167,7 +246,11 @@ fun HomeScreen(
                     )
 
                     Text(
-                        text = "15 minutos",
+                        text = if (!hoyTieneObjetivo) {
+                            "Día libre"
+                        } else {
+                            formatStudyTime(segundosRestantes)
+                        },
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF304967)
@@ -232,7 +315,8 @@ fun HomeScreen(
                             .padding(horizontal = 11.dp, vertical = 7.dp)
                     ) {
                         Text(
-                            text = "18h de 25h (75%)",
+                            text = "${formatStudyTime(totalSemanal)} / " +
+                                    "${formatStudyTime(objetivoSemanalSegundos)}",
                             fontSize = 10.sp,
                             color = Color(0xFF1756A9)
                         )
@@ -241,7 +325,7 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Barra de objetivo semanal.
+                // Barra del objetivo semanal
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -251,7 +335,7 @@ fun HomeScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.75f)
+                            .fillMaxWidth(progresoSemanal)
                             .fillMaxHeight()
                             .clip(CircleShape)
                             .background(HomeMint)
@@ -260,15 +344,27 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                val days = listOf("L", "M", "X", "J", "V", "S", "D")
-                val progress = listOf(0.35f, 0.75f, 0.9f, 1f, 1f, 0.55f, 0.85f)
-
+                // Barras de tiempo real por día
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    days.forEachIndexed { index, day ->
+                    weekDays.forEachIndexed { index, day ->
+                        val segundosDia = segundosPorDia.getOrElse(index) { 0L }
+
+                        val objetivoDia = (horasObjetivo * 3600).toLong()
+
+                        val progresoDia = if (objetivoDia > 0L) {
+                            (segundosDia.toFloat() / objetivoDia)
+                                .coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
+
+                        val diaSeleccionado =
+                            weekDayCodes[index] in diasSeleccionados
+
                         Column(
                             modifier = Modifier.weight(1f),
                             horizontalAlignment = Alignment.CenterHorizontally
@@ -284,13 +380,13 @@ fun HomeScreen(
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .fillMaxWidth()
-                                        .fillMaxHeight(progress[index])
+                                        .fillMaxHeight(progresoDia)
                                         .clip(CircleShape)
                                         .background(
-                                            if (index == 0 || index == 5) {
-                                                Color(0xFFF7AEB6)
-                                            } else {
+                                            if (diaSeleccionado) {
                                                 HomeMint
+                                            } else {
+                                                Color(0xFFC9DFFF)
                                             }
                                         )
                                 )
@@ -301,16 +397,29 @@ fun HomeScreen(
                             Text(
                                 text = day,
                                 fontSize = 12.sp,
-                                color = HomeDark
+                                color = HomeDark,
+                                fontWeight = if (diaSeleccionado) {
+                                    FontWeight.Bold
+                                } else {
+                                    FontWeight.Normal
+                                }
                             )
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = "Objetivo semanal: " +
+                            "${diasConObjetivo} días × ${horasObjetivo} h",
+                    fontSize = 11.sp,
+                    color = Color(0xFF52627A)
+                )
             }
         }
 
         // 4. TO-DO Y NOTAS
-
         TodoNotesSection()
     }
 }

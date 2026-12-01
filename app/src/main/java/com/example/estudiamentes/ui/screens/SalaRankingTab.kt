@@ -152,7 +152,7 @@ fun SalaRankingTab(
                                             verticalArrangement = Arrangement.Bottom
                                         ) {
                                             Text(
-                                                text = "${formatearHoras(estudiante.horas)} h",
+                                                text = "${formatearHoras(estudiante.horas)}",
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = if (estudiante.isCurrentUser) {
@@ -252,13 +252,21 @@ private fun calcularFaseArbol(horas: Float): Int {
     }
 }
 
+
 private fun formatearHoras(horas: Float): String {
-    return if (horas % 1f == 0f) {
-        horas.toInt().toString()
-    } else {
-        horas.toString()
+    val segundos = (horas.coerceAtLeast(0f) * 3600).toLong()
+    val h = segundos / 3600
+    val m = (segundos % 3600) / 60
+
+    return when {
+        h > 0 && m > 0 -> "${h} h ${m} min"
+        h > 0 -> "${h} h"
+        m > 0 -> "${m} min"
+        segundos > 0 -> "${segundos % 60} s"
+        else -> "0 min"
     }
 }
+
 
 @Composable
 private fun RankingBannerItem(
@@ -327,7 +335,7 @@ private fun RankingBannerItem(
                 )
 
                 Text(
-                    text = "${formatearHoras(estudiante.horas)} Horas",
+                    text = "${formatearHoras(estudiante.horas)}",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = EstudioColors.navy

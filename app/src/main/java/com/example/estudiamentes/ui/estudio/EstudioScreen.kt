@@ -117,7 +117,7 @@ fun EstudioScreen(
                     modo = "INDIVIDUAL",
                     detalle = presetActual.nombre
                 )
-                guardarHorasEstudioEnSalas(db, currentUserId, tiempoTotalSegundos, context)
+
                 profileRepository.registrarCosechaEstudio(context, minutosCompletados) { nuevasM, nuevaR, ganadas ->
                     manzanas = nuevasM
                     rachaDias = nuevaR
@@ -397,9 +397,6 @@ fun EstudioScreen(
                                     detalle = presetActual.nombre
                                 )
                             }
-                            if (segundosEstudiados >= 60) {
-                                guardarHorasEstudioEnSalas(db, currentUserId, segundosEstudiados, context)
-                            }
                             if (segundosEstudiados > 0) {
                                 Toast.makeText(
                                     context,
@@ -544,36 +541,4 @@ private fun SelectorMinutosCompacto(label: String, valorActual: Int, onCambiar: 
             }
         }
     }
-}
-
-fun guardarHorasEstudioEnSalas(
-    db: FirebaseFirestore,
-    userId: String,
-    segundosEstudiados: Int,
-    context: Context
-) {
-    if (userId.isBlank() || segundosEstudiados <= 0) return
-
-    val horasAñadir = segundosEstudiados / 3600f
-
-    db.collection("groups")
-        .whereArrayContains("memberIds", userId)
-        .get()
-        .addOnSuccessListener { snapshot ->
-            if (snapshot.isEmpty) return@addOnSuccessListener
-
-            val batch = db.batch()
-            for (doc in snapshot.documents) {
-                val miembroRef = doc.reference.collection("members").document(userId)
-                batch.update(miembroRef, "studyHours", FieldValue.increment(horasAñadir.toDouble()))
-            }
-
-            batch.commit().addOnSuccessListener {
-                Toast.makeText(
-                    context,
-                    String.format(Locale.getDefault(), "+%.1fh sumadas a tus salas", horasAñadir),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
 }
