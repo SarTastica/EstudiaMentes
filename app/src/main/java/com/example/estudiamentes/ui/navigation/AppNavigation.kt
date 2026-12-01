@@ -1,21 +1,17 @@
+
 package com.example.estudiamentes.ui.navigation
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.runtime.getValue
 import com.example.estudiamentes.ui.archivos.ArchivosScreen
 import com.example.estudiamentes.ui.estudio.EstudioScreen
 import com.example.estudiamentes.ui.screens.EditProfileScreen
+import com.example.estudiamentes.ui.screens.HomeScreen
 import com.example.estudiamentes.ui.screens.ProfileScreen
 
 @Composable
@@ -25,38 +21,65 @@ fun AppNavigation(
     val navController = rememberNavController()
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = navBackStackEntry?.destination?.route ?: BottomNavItem.Salas.route
+    val currentRoute = navBackStackEntry?.destination?.route
+        ?: BottomNavItem.Salas.route
 
     MainScaffold(
         currentRoute = currentRoute,
         onNavigate = { route ->
             navController.navigate(route) {
-                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
                 launchSingleTop = true
                 restoreState = true
             }
         }
     ) { paddingValues ->
+
         NavHost(
             navController = navController,
             startDestination = BottomNavItem.Salas.route
         ) {
+
+            // HOME
             composable(BottomNavItem.Inicio.route) {
-                PlaceholderScreen("Inicio", modifier = Modifier.padding(paddingValues))
+                HomeScreen(
+                    paddingValues = paddingValues,
+                    onContinue = {
+                        navController.navigate(BottomNavItem.Estudio.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                )
             }
 
+            // SALAS
             composable(BottomNavItem.Salas.route) {
-                SalasNavigation(paddingValues = paddingValues)
+                SalasNavigation(
+                    paddingValues = paddingValues
+                )
             }
 
+            // ESTUDIO (sustituye a la antigua pantalla Mensajes)
             composable(BottomNavItem.Estudio.route) {
-                EstudioScreen(paddingValues = paddingValues)
+                EstudioScreen(
+                    paddingValues = paddingValues
+                )
             }
 
+            // ARCHIVOS
             composable(BottomNavItem.Archivos.route) {
-                ArchivosScreen(paddingValues = paddingValues)
+                ArchivosScreen(
+                    paddingValues = paddingValues
+                )
             }
 
+            // PERFIL
             composable(BottomNavItem.Perfil.route) {
                 ProfileScreen(
                     paddingValues = paddingValues,
@@ -67,6 +90,7 @@ fun AppNavigation(
                 )
             }
 
+            // EDITAR PERFIL
             composable("edit_profile") {
                 EditProfileScreen(
                     onCancel = {
@@ -78,12 +102,5 @@ fun AppNavigation(
                 )
             }
         }
-    }
-}
-
-@Composable
-fun PlaceholderScreen(title: String, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text = "Pantalla de $title en construcción")
     }
 }
