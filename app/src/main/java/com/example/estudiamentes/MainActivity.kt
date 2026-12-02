@@ -14,6 +14,7 @@ import com.example.estudiamentes.ui.navigation.AppNavigation
 import com.example.estudiamentes.ui.theme.EstudiaMentesTheme
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : ComponentActivity() {
 
@@ -24,6 +25,7 @@ class MainActivity : ComponentActivity() {
             EstudiaMentesTheme {
 
                 val auth = remember { FirebaseAuth.getInstance() }
+                val db = remember { FirebaseFirestore.getInstance() }
                 var isAuthenticated by remember { mutableStateOf(false) }
                 var isCheckingSession by remember { mutableStateOf(true) }
                 var isRegistering by remember { mutableStateOf(false) }
@@ -41,15 +43,30 @@ class MainActivity : ComponentActivity() {
                                 val updatedUser = firebaseAuth.currentUser
 
                                 if (task.isSuccessful && updatedUser != null) {
-                                    isAuthenticated = true
+                                    db.collection("users").document(updatedUser.uid).get()
+                                        .addOnSuccessListener { doc ->
+                                            val tieneUsername = !doc.getString("username").isNullOrBlank()
+                                            val perfilListo = doc.getBoolean("perfilCompleto") == true || tieneUsername
+                                            if (perfilListo) {
+                                                isAuthenticated = true
+                                            } else {
+                                                isRegistering = true
+                                                isAuthenticated = false
+                                            }
+                                            isCheckingSession = false
+                                        }
+                                        .addOnFailureListener {
+                                            isAuthenticated = true
+                                            isCheckingSession = false
+                                        }
                                 } else if (task.exception is FirebaseAuthInvalidUserException) {
                                     firebaseAuth.signOut()
                                     isAuthenticated = false
+                                    isCheckingSession = false
                                 } else {
                                     isAuthenticated = updatedUser != null
+                                    isCheckingSession = false
                                 }
-
-                                isCheckingSession = false
                             }
                         }
                     }
@@ -71,6 +88,7 @@ class MainActivity : ComponentActivity() {
                     AppNavigation(
                         onLogout = {
                             isRegistering = false
+                            isAuthenticated = false
                             auth.signOut()
                         }
                     )

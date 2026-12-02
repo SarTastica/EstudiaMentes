@@ -10,8 +10,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.estudiamentes.ui.setup.ProfileSetupScreen
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
 
 sealed class AuthScreen(val route: String) {
+    object Welcome : AuthScreen("welcome")
     object Login : AuthScreen("login")
     object SignUp : AuthScreen("signup")
     object ForgotPassword : AuthScreen("forgot_password")
@@ -28,29 +31,64 @@ fun AuthNavGraph(
     val authViewModel: AuthViewModel = viewModel()
     val authState by authViewModel.authState.collectAsState()
 
+    LaunchedEffect(Unit) {
+        authViewModel.resetState()
+    }
+
     LaunchedEffect(authState) {
         val state = authState
 
         if (state is AuthState.Success) {
-            if (state.perfilCompleto == false) {
-                onStartRegister()
-                navController.navigate(AuthScreen.ProfileSetup.route) {
-                    popUpTo(AuthScreen.Login.route) {
-                        inclusive = true
-                    }
-                    launchSingleTop = true
-                }
-            } else {
+            val uid = FirebaseAuth.getInstance().currentUser?.uid
+            if (state.perfilCompleto == true) {
+                authViewModel.consumeSuccess()
                 onAuthenticated(state.message)
+            } else if (uid != null) {
+                FirebaseFirestore.getInstance().collection("users").document(uid).get()
+                    .addOnSuccessListener { doc ->
+                        val tieneUsername = !doc.getString("username").isNullOrBlank()
+                        val perfilListo = doc.getBoolean("perfilCompleto") == true || tieneUsername
+                        authViewModel.consumeSuccess()
+                        if (perfilListo) {
+                            onAuthenticated(state.message)
+                        } else {
+                            onStartRegister()
+                            navController.navigate(AuthScreen.ProfileSetup.route) {
+                                popUpTo(AuthScreen.Welcome.route) {
+                                    inclusive = false
+                                }
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+                    .addOnFailureListener {
+                        authViewModel.consumeSuccess()
+                        onStartRegister()
+                        navController.navigate(AuthScreen.ProfileSetup.route) {
+                            launchSingleTop = true
+                        }
+                    }
+            } else {
+                authViewModel.consumeSuccess()
             }
-            authViewModel.consumeSuccess()
         }
     }
 
     NavHost(
         navController = navController,
-        startDestination = AuthScreen.Login.route
+        startDestination = AuthScreen.Welcome.route
     ) {
+        composable(AuthScreen.Welcome.route) {
+            WelcomeScreen(
+                onStartClick = {
+                    authViewModel.resetState()
+                    navController.navigate(AuthScreen.Login.route) {
+                        launchSingleTop = true
+                    }
+                }
+            )
+        }
+
         composable(AuthScreen.Login.route) {
             LoginScreen(
                 authViewModel = authViewModel,
