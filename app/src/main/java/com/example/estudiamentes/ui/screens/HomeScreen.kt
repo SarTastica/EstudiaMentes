@@ -1,8 +1,12 @@
-
 package com.example.estudiamentes.ui.screens
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -19,15 +23,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.estudiamentes.data.StudyStats
 import com.example.estudiamentes.data.StudyStatsRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.Calendar
+import java.util.Locale
 
 private val HomeBackground = Color(0xFFF5F7FA)
 private val HomeBlue = Color(0xFF5A9BFF)
@@ -50,6 +59,25 @@ private fun formatStudyTime(totalSeconds: Long): String {
     }
 }
 
+private fun formatHoursLabel(hours: Double): String {
+    return if (hours % 1.0 == 0.0) {
+        hours.toInt().toString()
+    } else {
+        String.format(Locale.getDefault(), "%.1f", hours)
+    }
+}
+
+private fun decodeHomeBase64Bitmap(raw: String?): Bitmap? {
+    if (raw.isNullOrBlank() || raw.startsWith("http")) return null
+    return try {
+        val clean = raw.replace("\\s".toRegex(), "")
+        val bytes = Base64.decode(clean, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    } catch (_: Exception) {
+        null
+    }
+}
+
 private fun currentDayCode(): String {
     return when (Calendar.getInstance().get(Calendar.DAY_OF_WEEK)) {
         Calendar.MONDAY -> "L"
@@ -66,32 +94,52 @@ private fun currentDayCode(): String {
 @Composable
 fun HomeScreen(
     paddingValues: PaddingValues = PaddingValues(0.dp),
-    onContinue: () -> Unit = {}
+    onContinue: () -> Unit = {},
+    onNavigateToProfile: () -> Unit = {}
 ) {
-    var username by remember { mutableStateOf("User1") }
+    var displayName by remember { mutableStateOf("Usuario") }
+    var photoValue by remember { mutableStateOf<String?>(null) }
     var stats by remember { mutableStateOf<StudyStats?>(null) }
 
     val uid = FirebaseAuth.getInstance().currentUser?.uid
 
-    LaunchedEffect(uid) {
-        if (uid != null) {
-            FirebaseFirestore.getInstance()
-                .collection("users")
-                .document(uid)
-                .get()
-                .addOnSuccessListener { document ->
-                    username = document.getString("username")
-                        ?.takeIf { it.isNotBlank() }
-                        ?: "User1"
-                }
-
-            StudyStatsRepository().obtenerEstadisticas { resultado ->
-                stats = resultado
-            }
-        } else {
+    DisposableEffect(uid) {
+        if (uid == null) {
+            displayName = "Usuario"
+            photoValue = null
             stats = null
+            return@DisposableEffect onDispose {}
+        }
+
+        val userListener = FirebaseFirestore.getInstance()
+            .collection("users")
+            .document(uid)
+            .addSnapshotListener { document, _ ->
+                if (document != null && document.exists()) {
+                    val nombreGenerico = document.getString("nombre")?.trim()
+                    val nameFallback = document.getString("name")?.trim()
+                    val userFallback = document.getString("username")?.trim()
+
+                    displayName = when {
+                        !nombreGenerico.isNullOrBlank() -> nombreGenerico
+                        !nameFallback.isNullOrBlank() -> nameFallback
+                        !userFallback.isNullOrBlank() -> userFallback
+                        else -> "Usuario"
+                    }
+                    photoValue = document.getString("foto")
+                }
+            }
+
+        StudyStatsRepository().obtenerEstadisticas { resultado ->
+            stats = resultado
+        }
+
+        onDispose {
+            userListener.remove()
         }
     }
+
+    val avatarBitmap = remember(photoValue) { decodeHomeBase64Bitmap(photoValue) }
 
     val segundosHoy = stats?.segundosHoy ?: 0L
     val horasObjetivo = stats?.horasPorDia ?: 0.0
@@ -143,32 +191,54 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
 
-        // 1. SALUDO
+        // 1. SALUDO Y FOTO DE PERFIL
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "Hola, $username",
-                fontSize = 32.sp,
+                text = "Hola, $displayName",
+                fontSize = 30.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = HomeDark
+                color = HomeDark,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
+
+            Spacer(modifier = Modifier.width(12.dp))
 
             Box(
                 modifier = Modifier
-                    .size(58.dp)
+                    .size(56.dp)
                     .clip(CircleShape)
-                    .background(HomeBlue),
+                    .background(HomeBlue)
+                    .clickable { onNavigateToProfile() },
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = username.firstOrNull()?.uppercase() ?: "U",
-                    fontSize = 27.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
+                if (avatarBitmap != null) {
+                    Image(
+                        bitmap = avatarBitmap.asImageBitmap(),
+                        contentDescription = "Foto de perfil",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else if (!photoValue.isNullOrBlank()) {
+                    AsyncImage(
+                        model = photoValue,
+                        contentDescription = "Foto de perfil",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Text(
+                        text = displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "U",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
             }
         }
 
@@ -412,7 +482,7 @@ fun HomeScreen(
 
                 Text(
                     text = "Objetivo semanal: " +
-                            "${diasConObjetivo} días × ${horasObjetivo} h",
+                            "${diasConObjetivo} días × ${formatHoursLabel(horasObjetivo)} h",
                     fontSize = 11.sp,
                     color = Color(0xFF52627A)
                 )

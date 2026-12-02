@@ -3,12 +3,18 @@ package com.example.estudiamentes.ui.screens
 import android.Manifest
 import android.app.Activity
 import android.app.TimePickerDialog
+import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,19 +25,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -47,11 +49,48 @@ import com.example.estudiamentes.data.CatalogoEducativoRepository
 import com.example.estudiamentes.notifications.StudyReminderScheduler
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.firestore.SetOptions
+import java.io.ByteArrayOutputStream
 
 private val EditBlue = Color(0xFF1E88E5)
 private val EditLightBlue = Color(0xFFE2F4FF)
 private val AllWeekDays = listOf("L", "M", "X", "J", "V", "S", "D")
+
+private fun uriToCompressedBase64Edit(
+    context: Context,
+    uri: Uri,
+    maxWidth: Int = 900,
+    quality: Int = 78
+): String? {
+    return try {
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        val original = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        val ratio = if (original.width > maxWidth) maxWidth.toFloat() / original.width else 1f
+        val targetW = (original.width * ratio).toInt().coerceAtLeast(1)
+        val targetH = (original.height * ratio).toInt().coerceAtLeast(1)
+        val scaled = if (ratio < 1f) {
+            Bitmap.createScaledBitmap(original, targetW, targetH, true)
+        } else {
+            original
+        }
+        val out = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
+        Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun base64ToBitmapEdit(base64: String?): Bitmap? {
+    if (base64.isNullOrBlank() || base64.startsWith("http")) return null
+    return try {
+        val clean = base64.replace("\\s".toRegex(), "")
+        val decoded = Base64.decode(clean, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(decoded, 0, decoded.size)
+    } catch (_: Exception) {
+        null
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,7 +106,6 @@ fun EditProfileScreen(
     val activity = context as? Activity
     val auth = remember { FirebaseAuth.getInstance() }
     val db = remember { FirebaseFirestore.getInstance() }
-    val storage = remember { FirebaseStorage.getInstance() }
     val authRepository = remember { AuthRepository() }
     val uid = auth.currentUser?.uid
 
@@ -79,8 +117,10 @@ fun EditProfileScreen(
     var selectedDays by remember { mutableStateOf(listOf("L", "M", "X", "J", "V")) }
     var horaEstudio by remember { mutableStateOf("17:00") }
 
-    var existingPhotoUrl by remember { mutableStateOf(currentPhotoUrl) }
+    var existingPhoto by remember { mutableStateOf(currentPhotoUrl) }
+    var existingBanner by remember { mutableStateOf<String?>(null) }
     var photoUri by remember { mutableStateOf<Uri?>(null) }
+    var bannerUri by remember { mutableStateOf<Uri?>(null) }
     var dailyGoal by remember { mutableFloatStateOf(currentDailyGoal.coerceIn(1f, 24f)) }
 
     var centrosSugeridos by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -120,88 +160,73 @@ fun EditProfileScreen(
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
-        photoUri = uri
+        if (uri != null) {
+            photoUri = uri
+            errorMessage = null
+        }
     }
 
-    LaunchedEffect(uid) {
+    val bannerPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            bannerUri = uri
+            errorMessage = null
+        }
+    }
+
+    DisposableEffect(uid) {
         if (uid == null) {
             errorMessage = "No hay una sesión iniciada."
             loading = false
-            return@LaunchedEffect
+            return@DisposableEffect onDispose {}
         }
 
-        db.collection("users").document(uid).get()
-            .addOnSuccessListener { document ->
-                if (document.exists()) {
-                    nombre = document.getString("nombre") ?: document.getString("name") ?: ""
-                    username = document.getString("username") ?: ""
-                    nivelEstudios = document.getString("nivelEstudios") ?: ""
-                    centro = document.getString("centro") ?: ""
-                    rama = document.getString("rama") ?: ""
-                    existingPhotoUrl = document.getString("foto")
-                    horaEstudio = document.getString("horaEstudio")?.takeIf { it.contains(":") } ?: "17:00"
+        val listener = db.collection("users").document(uid)
+            .addSnapshotListener { document, error ->
+                if (error != null) {
+                    errorMessage = "No se pudieron cargar tus datos."
+                    loading = false
+                    return@addSnapshotListener
+                }
+                if (document != null && document.exists()) {
+                    if (nombre.isBlank()) {
+                        nombre = document.getString("nombre") ?: document.getString("name") ?: ""
+                    }
+                    if (username.isBlank()) {
+                        username = document.getString("username") ?: ""
+                    }
+                    if (nivelEstudios.isBlank()) {
+                        nivelEstudios = document.getString("nivelEstudios") ?: ""
+                    }
+                    if (centro.isBlank()) {
+                        centro = document.getString("centro") ?: ""
+                    }
+                    if (rama.isBlank()) {
+                        rama = document.getString("rama") ?: ""
+                    }
+                    if (photoUri == null) {
+                        existingPhoto = document.getString("foto")
+                    }
+                    if (bannerUri == null) {
+                        existingBanner = document.getString("cabeceraFoto")
+                    }
+                    horaEstudio = document.getString("horaEstudio")?.takeIf { it.contains(":") } ?: horaEstudio
                     val daysFromDb = (document.get("diasEstudio") as? List<*>)?.filterIsInstance<String>()
                     if (!daysFromDb.isNullOrEmpty()) selectedDays = daysFromDb
                     dailyGoal = (document.getDouble("horasPorDia")?.toFloat()
-                        ?: currentDailyGoal).coerceIn(1f, 24f)
+                        ?: dailyGoal).coerceIn(1f, 24f)
                 }
                 loading = false
             }
-            .addOnFailureListener {
-                errorMessage = "No se pudieron cargar tus datos."
-                loading = false
-            }
+
+        onDispose {
+            listener.remove()
+        }
     }
 
-    fun persistProfileUpdates(finalPhotoUrl: String?) {
-        if (uid == null) return
-        val cleanUsername = username.trim()
-        val cleanCentro = centro.trim()
-        val cleanRama = rama.trim()
-
-        if (cleanCentro.isNotBlank()) {
-            CatalogoEducativoRepository.registrarCentroSiNoExiste(cleanCentro)
-        }
-
-        val centroKey = CatalogoEducativoRepository.normalizarTexto(cleanCentro)
-        val etiquetasBusqueda = buildList {
-            if (centroKey.isNotBlank()) add(centroKey)
-            if (cleanRama.isNotBlank()) add(CatalogoEducativoRepository.normalizarTexto(cleanRama))
-        }.distinct()
-
-        val updates = mutableMapOf<String, Any?>(
-            "nombre" to nombre.trim(),
-            "username" to cleanUsername,
-            "nivelEstudios" to nivelEstudios.trim(),
-            "centro" to cleanCentro,
-            "centroKey" to centroKey,
-            "rama" to cleanRama,
-            "etiquetasBusqueda" to etiquetasBusqueda,
-            "diasEstudio" to selectedDays,
-            "horasPorDia" to dailyGoal.toInt(),
-            "horaEstudio" to horaEstudio
-        )
-        if (finalPhotoUrl != null) {
-            updates["foto"] = finalPhotoUrl
-        }
-
-        db.collection("users").document(uid).update(updates)
-            .addOnSuccessListener {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-                    != PackageManager.PERMISSION_GRANTED
-                ) {
-                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-                StudyReminderScheduler.scheduleReminder(context, horaEstudio, selectedDays)
-                saving = false
-                onSave(cleanUsername, photoUri, dailyGoal)
-            }
-            .addOnFailureListener {
-                saving = false
-                errorMessage = "No se pudieron guardar los cambios."
-            }
-    }
+    val existingAvatarBitmap = remember(existingPhoto) { base64ToBitmapEdit(existingPhoto) }
+    val existingBannerBitmap = remember(existingBanner) { base64ToBitmapEdit(existingBanner) }
 
     Column(
         modifier = Modifier
@@ -251,49 +276,158 @@ fun EditProfileScreen(
             Spacer(modifier = Modifier.height(40.dp))
             CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally), color = EditBlue)
         } else {
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            // Foto de perfil
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+            // Cabecera + Foto de perfil sincronizadas
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(126.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(Color(0xFF90CAF9), Color(0xFF42A5F5))
+                                )
+                            )
+                            .clickable { bannerPicker.launch("image/*") }
+                    ) {
+                        if (bannerUri != null) {
+                            AsyncImage(
+                                model = bannerUri,
+                                contentDescription = "Nueva cabecera",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else if (existingBannerBitmap != null) {
+                            Image(
+                                bitmap = existingBannerBitmap.asImageBitmap(),
+                                contentDescription = "Cabecera actual",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else if (!existingBanner.isNullOrBlank()) {
+                            AsyncImage(
+                                model = existingBanner,
+                                contentDescription = "Cabecera actual",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+
+                        Surface(
+                            onClick = { bannerPicker.launch("image/*") },
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.Black.copy(alpha = 0.45f),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PhotoCamera,
+                                    contentDescription = "Cambiar cabecera",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Cambiar cabecera",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(50.dp))
+
+                    Text(
+                        text = "Cambiar foto de perfil",
+                        color = EditBlue,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { photoPicker.launch("image/*") }
+                    )
+                }
+
                 Box(
                     modifier = Modifier
-                        .size(110.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFD7EDFF))
-                        .clickable { photoPicker.launch("image/*") },
-                    contentAlignment = Alignment.Center
+                        .align(Alignment.TopCenter)
+                        .padding(top = 78.dp)
+                        .size(92.dp)
+                        .clickable { photoPicker.launch("image/*") }
                 ) {
-                    if (photoUri != null || !existingPhotoUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = photoUri ?: existingPhotoUrl,
-                            contentDescription = "Foto de perfil",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = "Foto predeterminada",
-                            modifier = Modifier.size(68.dp),
-                            tint = EditBlue
-                        )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .background(Color(0xFFD7EDFF))
+                            .border(3.dp, Color.White, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (photoUri != null) {
+                            AsyncImage(
+                                model = photoUri,
+                                contentDescription = "Nueva foto de perfil",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else if (existingAvatarBitmap != null) {
+                            Image(
+                                bitmap = existingAvatarBitmap.asImageBitmap(),
+                                contentDescription = "Foto de perfil actual",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else if (!existingPhoto.isNullOrBlank()) {
+                            AsyncImage(
+                                model = existingPhoto,
+                                contentDescription = "Foto de perfil actual",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = "Foto predeterminada",
+                                modifier = Modifier.size(52.dp),
+                                tint = EditBlue
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = { photoPicker.launch("image/*") },
+                        shape = CircleShape,
+                        color = EditBlue,
+                        border = BorderStroke(2.dp, Color.White),
+                        modifier = Modifier
+                            .size(28.dp)
+                            .align(Alignment.BottomEnd)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Editar foto",
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Añadir o cambiar foto",
-                    color = EditBlue,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { photoPicker.launch("image/*") }
-                )
             }
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Nombre
+            // Nombre (saludo en Home)
             Text("Nombre", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.Black)
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
@@ -302,7 +436,7 @@ fun EditProfileScreen(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
-                placeholder = { Text("Tu nombre real o apodo") }
+                placeholder = { Text("Tu nombre (con el que te saludan en Inicio)") }
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -558,23 +692,76 @@ fun EditProfileScreen(
                             if (takenByOther) {
                                 saving = false
                                 errorMessage = "Ese nombre de usuario ya está en uso. Elige otro."
-                            } else if (photoUri != null) {
-                                val photoRef = storage.reference.child("profile_photos/$uid.jpg")
-                                photoRef.putFile(photoUri!!)
-                                    .continueWithTask { task ->
-                                        if (!task.isSuccessful) throw task.exception!!
-                                        photoRef.downloadUrl
-                                    }
-                                    .addOnSuccessListener { downloadUri ->
-                                        persistProfileUpdates(downloadUri.toString())
-                                    }
-                                    .addOnFailureListener {
-                                        saving = false
-                                        errorMessage = "Error al subir la foto de perfil."
-                                    }
-                            } else {
-                                persistProfileUpdates(null)
+                                return@addOnSuccessListener
                             }
+
+                            val finalPhoto = photoUri?.let {
+                                uriToCompressedBase64Edit(context, it, maxWidth = 512, quality = 80)
+                            } ?: existingPhoto
+
+                            val finalBanner = bannerUri?.let {
+                                uriToCompressedBase64Edit(context, it, maxWidth = 1080, quality = 76)
+                            } ?: existingBanner
+
+                            if (photoUri != null && finalPhoto == null) {
+                                saving = false
+                                errorMessage = "No se pudo procesar la foto de perfil."
+                                return@addOnSuccessListener
+                            }
+                            if (bannerUri != null && finalBanner == null) {
+                                saving = false
+                                errorMessage = "No se pudo procesar la cabecera."
+                                return@addOnSuccessListener
+                            }
+
+                            val cleanCentro = centro.trim()
+                            val cleanRama = rama.trim()
+                            if (cleanCentro.isNotBlank()) {
+                                CatalogoEducativoRepository.registrarCentroSiNoExiste(cleanCentro)
+                            }
+                            val centroKey = CatalogoEducativoRepository.normalizarTexto(cleanCentro)
+                            val etiquetasBusqueda = buildList {
+                                if (centroKey.isNotBlank()) add(centroKey)
+                                if (cleanRama.isNotBlank()) add(CatalogoEducativoRepository.normalizarTexto(cleanRama))
+                            }.distinct()
+
+                            val updates = mutableMapOf<String, Any>(
+                                "nombre" to nombre.trim(),
+                                "username" to cleanUsername,
+                                "nivelEstudios" to nivelEstudios.trim(),
+                                "centro" to cleanCentro,
+                                "centroKey" to centroKey,
+                                "rama" to cleanRama,
+                                "etiquetasBusqueda" to etiquetasBusqueda,
+                                "diasEstudio" to selectedDays,
+                                "horasPorDia" to dailyGoal.toInt(),
+                                "horaEstudio" to horaEstudio
+                            )
+                            if (!finalPhoto.isNullOrBlank()) {
+                                updates["foto"] = finalPhoto
+                            }
+                            if (!finalBanner.isNullOrBlank()) {
+                                updates["cabeceraFoto"] = finalBanner
+                            }
+
+                            db.collection("users").document(uid)
+                                .set(updates, SetOptions.merge())
+                                .addOnSuccessListener {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                                        != PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                    StudyReminderScheduler.scheduleReminder(context, horaEstudio, selectedDays)
+                                    saving = false
+                                    Toast.makeText(context, "Perfil actualizado", Toast.LENGTH_SHORT).show()
+                                    onSave(cleanUsername, photoUri, dailyGoal)
+                                }
+                                .addOnFailureListener {
+                                    saving = false
+                                    errorMessage = "No se pudieron guardar los cambios."
+                                }
                         }
                         .addOnFailureListener {
                             saving = false
