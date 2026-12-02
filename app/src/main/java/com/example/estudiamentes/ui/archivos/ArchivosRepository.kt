@@ -25,7 +25,8 @@ class ArchivosRepository(
         return db.collection("users").document(uid)
             .addSnapshotListener { doc, _ ->
                 if (doc != null && doc.exists()) {
-                    val nombre = doc.getString("name")
+                    val nombre = doc.getString("nombre")
+                        ?: doc.getString("name")
                         ?: doc.getString("username")
                         ?: fallbackNombre
 
@@ -83,15 +84,43 @@ class ArchivosRepository(
             )
     }
 
-    fun toggleFavorito(uid: String, apunteId: String, yaEsFavorito: Boolean) {
+    fun toggleFavorito(
+        uid: String,
+        apunte: ApunteGeneral,
+        nombreUsuarioActual: String,
+        yaEsFavorito: Boolean
+    ) {
         val userRef = db.collection("users").document(uid)
         if (yaEsFavorito) {
-            userRef.update("favoritosApuntes", FieldValue.arrayRemove(apunteId))
+            userRef.update("favoritosApuntes", FieldValue.arrayRemove(apunte.id))
+            if (apunte.autorId.isNotBlank() && apunte.autorId != uid) {
+                db.collection("users")
+                    .document(apunte.autorId)
+                    .collection("notificaciones")
+                    .document("fav_${uid}_${apunte.id}")
+                    .delete()
+            }
         } else {
             userRef.set(
-                mapOf("favoritosApuntes" to FieldValue.arrayUnion(apunteId)),
+                mapOf("favoritosApuntes" to FieldValue.arrayUnion(apunte.id)),
                 SetOptions.merge()
             )
+            if (apunte.autorId.isNotBlank() && apunte.autorId != uid) {
+                val notifData = hashMapOf(
+                    "tipo" to "FAVORITO",
+                    "emisorId" to uid,
+                    "emisorNombre" to nombreUsuarioActual,
+                    "apunteId" to apunte.id,
+                    "apunteTitulo" to apunte.titulo,
+                    "leida" to false,
+                    "timestamp" to System.currentTimeMillis()
+                )
+                db.collection("users")
+                    .document(apunte.autorId)
+                    .collection("notificaciones")
+                    .document("fav_${uid}_${apunte.id}")
+                    .set(notifData, SetOptions.merge())
+            }
         }
     }
 

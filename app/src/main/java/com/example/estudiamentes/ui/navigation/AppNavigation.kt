@@ -1,13 +1,12 @@
-
 package com.example.estudiamentes.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.compose.runtime.getValue
 import com.example.estudiamentes.ui.archivos.ArchivosScreen
 import com.example.estudiamentes.ui.estudio.EstudioScreen
 import com.example.estudiamentes.ui.screens.EditProfileScreen
@@ -65,7 +64,7 @@ fun AppNavigation(
                 )
             }
 
-            // ESTUDIO (sustituye a la antigua pantalla Mensajes)
+            // ESTUDIO
             composable(BottomNavItem.Estudio.route) {
                 EstudioScreen(
                     paddingValues = paddingValues
@@ -98,7 +97,8 @@ fun AppNavigation(
                     },
                     onSave = { _, _, _ ->
                         navController.popBackStack()
-                    }
+                    },
+                    onAccountDeleted = onLogout
                 )
             }
         }

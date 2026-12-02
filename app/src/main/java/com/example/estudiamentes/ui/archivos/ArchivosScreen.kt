@@ -365,7 +365,12 @@ fun ArchivosScreen(
                             mostrarBadgePrivacidad = tabSeleccionada == 1,
                             onToggleFavorito = {
                                 if (uid != null) {
-                                    repository.toggleFavorito(uid, apunte.id, idsFavoritos.contains(apunte.id))
+                                    repository.toggleFavorito(
+                                        uid = uid,
+                                        apunte = apunte,
+                                        nombreUsuarioActual = nombreUsuarioActual,
+                                        yaEsFavorito = idsFavoritos.contains(apunte.id)
+                                    )
                                 }
                             },
                             onBorrarOOcultar = { apunteParaAccion = apunte },
