@@ -102,29 +102,6 @@ class AuthViewModel : ViewModel() {
         _authState.value = AuthState.Error(message)
     }
 
-    fun signInWithMicrosoft(activity: Activity?) {
-        if (activity == null) {
-            _authState.value = AuthState.Error("No se pudo iniciar la actividad de autenticación")
-            return
-        }
-        _authState.value = AuthState.Loading
-        authRepository.signInWithOAuthProvider(
-            activity = activity,
-            providerId = "microsoft.com",
-            scopes = listOf("email", "profile", "openid"),
-            customParameters = mapOf("prompt" to "select_account")
-        ) { success, perfilCompleto, error ->
-            if (success) {
-                _authState.value = AuthState.Success(
-                    message = "Sesión iniciada con Microsoft",
-                    perfilCompleto = perfilCompleto
-                )
-            } else {
-                _authState.value = AuthState.Error(error ?: "No se pudo iniciar sesión con Microsoft")
-            }
-        }
-    }
-
     fun resetPassword(email: String) {
         if (email.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
             _authState.value = AuthState.Error("Introduce un correo electrónico válido")

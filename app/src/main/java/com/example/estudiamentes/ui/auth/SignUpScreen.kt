@@ -169,7 +169,7 @@ fun SignUpScreen(
                 Spacer(modifier = Modifier.height(28.dp))
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(28.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(bottom = 28.dp)
                 ) {
@@ -177,7 +177,7 @@ fun SignUpScreen(
                         painter = painterResource(id = R.drawable.ic_google),
                         contentDescription = "Google",
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(30.dp)
                             .clickable(enabled = authState !is AuthState.Loading) {
                                 authViewModel.signInWithGoogle(activity)
                             }
@@ -186,18 +186,9 @@ fun SignUpScreen(
                         painter = painterResource(id = R.drawable.ic_facebook),
                         contentDescription = "Facebook",
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(30.dp)
                             .clickable(enabled = authState !is AuthState.Loading) {
                                 facebookLauncher.launch(listOf("email", "public_profile"))
-                            }
-                    )
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_microsoft),
-                        contentDescription = "Microsoft",
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clickable(enabled = authState !is AuthState.Loading) {
-                                authViewModel.signInWithMicrosoft(activity)
                             }
                     )
                 }

@@ -3,6 +3,9 @@ package com.example.estudiamentes.data
 import android.app.Activity
 import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
@@ -11,6 +14,18 @@ class AuthRepository {
 
     private val firebaseAuth: FirebaseAuth = FirebaseAuth.getInstance()
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
+
+    private fun traducirErrorFirebase(exception: Exception?): String {
+        return when (exception) {
+            is FirebaseAuthUserCollisionException ->
+                "Ya existe una cuenta con este correo usando otro método de inicio de sesión."
+            is FirebaseAuthInvalidCredentialsException ->
+                "El correo o la contraseña no son válidos."
+            is FirebaseAuthInvalidUserException ->
+                "No existe ninguna cuenta registrada con este correo."
+            else -> exception?.localizedMessage ?: "Ha ocurrido un error de autenticación."
+        }
+    }
 
     fun register(
         email: String,
@@ -41,10 +56,7 @@ class AuthRepository {
                             onResult(true, null)
                         }
                 } else {
-                    onResult(
-                        false,
-                        task.exception?.message ?: "No se ha podido crear la cuenta"
-                    )
+                    onResult(false, traducirErrorFirebase(task.exception))
                 }
             }
     }
@@ -76,11 +88,7 @@ class AuthRepository {
                             onResult(true, false, null)
                         }
                 } else {
-                    onResult(
-                        false,
-                        null,
-                        task.exception?.message ?: "No se ha podido iniciar sesión"
-                    )
+                    onResult(false, null, traducirErrorFirebase(task.exception))
                 }
             }
     }
@@ -100,11 +108,7 @@ class AuthRepository {
                     }
                     verificarOCrearUsuarioSocial(user, onResult)
                 } else {
-                    onResult(
-                        false,
-                        null,
-                        task.exception?.localizedMessage ?: "Error al autenticar con proveedor externo"
-                    )
+                    onResult(false, null, traducirErrorFirebase(task.exception))
                 }
             }
     }
@@ -138,7 +142,7 @@ class AuthRepository {
                         }
                     }
                     .addOnFailureListener { e ->
-                        onResult(false, null, e.localizedMessage ?: "Error al completar inicio de sesión")
+                        onResult(false, null, traducirErrorFirebase(e))
                     }
             } else {
                 firebaseAuth.startActivityForSignInWithProvider(activity, provider)
@@ -151,11 +155,11 @@ class AuthRepository {
                         }
                     }
                     .addOnFailureListener { e ->
-                        onResult(false, null, e.localizedMessage ?: "Inicio de sesión cancelado o fallido")
+                        onResult(false, null, traducirErrorFirebase(e))
                     }
             }
         } catch (e: Exception) {
-            onResult(false, null, e.localizedMessage ?: "No se pudo abrir la pantalla de autenticación")
+            onResult(false, null, traducirErrorFirebase(e))
         }
     }
 

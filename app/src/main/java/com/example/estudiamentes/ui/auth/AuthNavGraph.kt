@@ -32,15 +32,16 @@ fun AuthNavGraph(
         val state = authState
 
         if (state is AuthState.Success) {
-            if (state.message == "Inicio de sesión exitoso") {
-                onAuthenticated(state.message)
-            } else if (state.message == "Cuenta creada correctamente") {
+            if (state.perfilCompleto == false) {
+                onStartRegister()
                 navController.navigate(AuthScreen.ProfileSetup.route) {
                     popUpTo(AuthScreen.Login.route) {
                         inclusive = true
                     }
                     launchSingleTop = true
                 }
+            } else {
+                onAuthenticated(state.message)
             }
             authViewModel.consumeSuccess()
         }
