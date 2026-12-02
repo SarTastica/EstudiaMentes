@@ -9,6 +9,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,8 +24,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.estudiamentes.data.CatalogoEducativoRepository
 import com.example.estudiamentes.data.ProfileRepository
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 
 @Composable
@@ -78,19 +81,20 @@ fun ProfileSetupScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(brush = backgroundGradient)
-            .padding(24.dp),
+            .padding(horizontal = 24.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 32.dp),
+                    .padding(bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -110,8 +114,7 @@ fun ProfileSetupScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .padding(bottom = 32.dp),
+                    .weight(1f, fill = false),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
@@ -120,7 +123,7 @@ fun ProfileSetupScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(32.dp),
+                        .padding(28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     when (currentStep) {
@@ -132,9 +135,15 @@ fun ProfileSetupScreen(
                         )
                         2 -> StepTwo(
                             studyLevel = studyLevel,
-                            onStudyLevelChange = { studyLevel = it },
+                            onStudyLevelChange = {
+                                studyLevel = it
+                                branch = ""
+                            },
                             center = center,
-                            onCenterChange = { center = it },
+                            onCenterChange = {
+                                center = it
+                                branch = ""
+                            },
                             branch = branch,
                             onBranchChange = { branch = it }
                         )
@@ -155,6 +164,8 @@ fun ProfileSetupScreen(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(24.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -279,10 +290,24 @@ fun StepTwo(
     onBranchChange: (String) -> Unit
 ) {
     var expandedLevel by remember { mutableStateOf(false) }
-    val levels = listOf("Primaria", "ESO", "Bachillerato", "Universidad", "Ciclo Formativo", "Trabajo propio")
+    val levels = listOf("ESO", "Bachillerato", "Universidad", "Ciclo Formativo", "Oposiciones")
 
     var searchResults by remember { mutableStateOf(listOf<String>()) }
     var isCenterExpanded by remember { mutableStateOf(false) }
+
+    var isBranchExpanded by remember { mutableStateOf(false) }
+    val ramasDisponibles = remember(center, studyLevel) {
+        CatalogoEducativoRepository.obtenerRamasSegunCentro(center, studyLevel)
+    }
+    val ramasFiltradas = remember(branch, ramasDisponibles) {
+        val q = CatalogoEducativoRepository.normalizarTexto(branch)
+        if (q.isEmpty()) ramasDisponibles
+        else ramasDisponibles.filter { CatalogoEducativoRepository.normalizarTexto(it).contains(q) }
+    }
+
+    val esUniversidad = CatalogoEducativoRepository.normalizarTexto(center).let {
+        it.contains("universidad") || it.contains("ulpgc") || it.contains("ull") || it.contains("uned")
+    } || studyLevel == "Universidad"
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -293,7 +318,6 @@ fun StepTwo(
             color = Color(0xFF64B5F6),
             fontWeight = FontWeight.Bold,
             fontSize = 18.sp,
-            lineHeight = 24.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
@@ -339,22 +363,20 @@ fun StepTwo(
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
         Text(
             text = "¿Cuál es tu centro?",
             color = Color(0xFF64B5F6),
             fontWeight = FontWeight.Bold,
             fontSize = 18.sp,
-            lineHeight = 24.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
         Text(
-            text = "Escribe para buscar en la nube",
+            text = "Busca tu instituto, CIFP o universidad de Canarias",
             color = Color(0xFF90CAF9),
             fontSize = 12.sp,
-            lineHeight = 16.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
@@ -366,12 +388,12 @@ fun StepTwo(
                 value = center,
                 onValueChange = { newValue ->
                     onCenterChange(newValue)
-                    searchCenters(newValue) { results ->
+                    CatalogoEducativoRepository.buscarCentros(newValue) { results ->
                         searchResults = results
-                        isCenterExpanded = results.isNotEmpty()
+                        isCenterExpanded = newValue.trim().isNotEmpty()
                     }
                 },
-                placeholder = { Text("Ej. IES Carrizal, ULPGC...", color = Color(0xFF90CAF9)) },
+                placeholder = { Text("Ej. IES El Doctorado, ULPGC...", color = Color(0xFF90CAF9)) },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
@@ -384,7 +406,7 @@ fun StepTwo(
             )
 
             DropdownMenu(
-                expanded = isCenterExpanded,
+                expanded = isCenterExpanded && (searchResults.isNotEmpty() || center.trim().length >= 3),
                 onDismissRequest = { isCenterExpanded = false },
                 modifier = Modifier
                     .fillMaxWidth(0.85f)
@@ -393,6 +415,9 @@ fun StepTwo(
             ) {
                 searchResults.forEach { suggestion ->
                     DropdownMenuItem(
+                        leadingIcon = {
+                            Icon(Icons.Default.School, contentDescription = null, tint = Color(0xFF64B5F6))
+                        },
                         text = { Text(suggestion, color = Color.DarkGray) },
                         onClick = {
                             onCenterChange(suggestion)
@@ -400,16 +425,100 @@ fun StepTwo(
                         }
                     )
                 }
+                val textoLimpio = center.trim()
+                if (textoLimpio.length >= 3 && searchResults.none { it.equals(textoLimpio, ignoreCase = true) }) {
+                    DropdownMenuItem(
+                        leadingIcon = {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = Color(0xFF2E7D32))
+                        },
+                        text = {
+                            Text(
+                                text = "Registrar \"$textoLimpio\"",
+                                color = Color(0xFF2E7D32),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        },
+                        onClick = {
+                            onCenterChange(textoLimpio)
+                            isCenterExpanded = false
+                        }
+                    )
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
-        FormTextField(
-            label = "¿Cuál es tu rama?",
-            subtitle = "Ej. Ingeniería, Ciencias...",
-            value = branch,
-            onValueChange = onBranchChange
+        Spacer(modifier = Modifier.height(22.dp))
+
+        Text(
+            text = if (esUniversidad) "¿Qué carrera estudias?" else "¿Cuál es tu rama?",
+            color = Color(0xFF64B5F6),
+            fontWeight = FontWeight.Bold,
+            fontSize = 18.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
         )
+        Text(
+            text = if (esUniversidad) "Selecciona o escribe tu grado" else "Selecciona tu modalidad",
+            color = Color(0xFF90CAF9),
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp)
+        )
+
+        ExposedDropdownMenuBox(
+            expanded = isBranchExpanded,
+            onExpandedChange = { isBranchExpanded = !isBranchExpanded },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            OutlinedTextField(
+                value = branch,
+                onValueChange = {
+                    onBranchChange(it)
+                    isBranchExpanded = true
+                },
+                readOnly = !esUniversidad,
+                placeholder = {
+                    Text(
+                        text = if (esUniversidad) "Ej. Ingeniería Informática, Enfermería..." else "Selecciona tu rama",
+                        color = Color(0xFF90CAF9)
+                    )
+                },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isBranchExpanded) },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .menuAnchor(),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedBorderColor = Color(0xFF90CAF9),
+                    focusedBorderColor = Color(0xFF42A5F5),
+                    unfocusedContainerColor = Color.White,
+                    focusedContainerColor = Color.White
+                )
+            )
+
+            if (ramasFiltradas.isNotEmpty()) {
+                ExposedDropdownMenu(
+                    expanded = isBranchExpanded,
+                    onDismissRequest = { isBranchExpanded = false },
+                    modifier = Modifier
+                        .heightIn(max = 220.dp)
+                        .background(Color.White)
+                ) {
+                    ramasFiltradas.forEach { opcionRama ->
+                        DropdownMenuItem(
+                            text = { Text(opcionRama, color = Color.DarkGray) },
+                            onClick = {
+                                onBranchChange(opcionRama)
+                                isBranchExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -467,7 +576,7 @@ fun StepThree(
             }
         }
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(28.dp))
 
         Text(
             text = "Horas por día",
@@ -497,7 +606,7 @@ fun StepThree(
             )
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
         Text(
             text = "¿A qué hora estudias?",
@@ -612,44 +721,58 @@ fun StepFour(selectedGoal: String, onGoalChange: (String) -> Unit) {
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(
-            text = "¿Cuál es tu objetivo principal?",
+            text = "¿Cómo prefieres estudiar?",
             color = Color(0xFF64B5F6),
             fontWeight = FontWeight.Bold,
             fontSize = 18.sp,
-            lineHeight = 24.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(modifier = Modifier.height(24.dp))
-
-        val goals = listOf(
-            "Aprobar el curso",
-            "Crear un hábito diario",
-            "Preparar Oposiciones",
-            "Productividad personal"
+        Text(
+            text = "Lo usaremos para sugerirte salas y ritmos compatibles",
+            color = Color(0xFF90CAF9),
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, bottom = 18.dp)
         )
 
-        goals.forEach { goal ->
-            val isSelected = selectedGoal == goal
-            Button(
-                onClick = { onGoalChange(goal) },
+        val modos = listOf(
+            "Pomodoro 25/5" to "Sesiones cortas con descansos frecuentes",
+            "Bloques largos 50/10" to "Concentración profunda para temarios densos",
+            "Estudio en silencio" to "Compañía sin distracciones (Body Doubling)",
+            "Resolver dudas en grupo" to "Repaso activo y debate con compañeros"
+        )
+
+        modos.forEach { (titulo, subtitulo) ->
+            val isSelected = selectedGoal == titulo
+            Surface(
+                onClick = { onGoalChange(titulo) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 6.dp)
-                    .height(50.dp),
+                    .padding(vertical = 5.dp),
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isSelected) Color(0xFF42A5F5) else Color(0xFFE3F2FD),
-                    contentColor = if (isSelected) Color.White else Color(0xFF1E88E5)
-                )
+                color = if (isSelected) Color(0xFF42A5F5) else Color(0xFFE3F2FD)
             ) {
-                Text(
-                    text = goal,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                    fontSize = 16.sp,
-                    lineHeight = 22.sp,
-                    textAlign = TextAlign.Center
-                )
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = titulo,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        color = if (isSelected) Color.White else Color(0xFF1E88E5),
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = subtitulo,
+                        fontSize = 11.sp,
+                        color = if (isSelected) Color.White.copy(alpha = 0.9f) else Color(0xFF5C9CE6),
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         }
     }
@@ -710,30 +833,6 @@ fun FormTextField(
             } else null
         )
     }
-}
-
-fun searchCenters(query: String, onResult: (List<String>) -> Unit) {
-    val db = FirebaseFirestore.getInstance()
-    val cleanQuery = query.trim().lowercase()
-
-    if (cleanQuery.isEmpty()) {
-        onResult(emptyList())
-        return
-    }
-
-    db.collection("centers")
-        .orderBy("searchKey")
-        .startAt(cleanQuery)
-        .endAt(cleanQuery + "\uf8ff")
-        .limit(5)
-        .get()
-        .addOnSuccessListener { documents ->
-            val centerList = documents.map { it.getString("name") ?: "" }
-            onResult(centerList)
-        }
-        .addOnFailureListener {
-            onResult(emptyList())
-        }
 }
 
 @Preview(showBackground = true)

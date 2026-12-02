@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,8 +28,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.estudiamentes.data.CatalogoEducativoRepository
 import com.example.estudiamentes.data.crearGrupo
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
 
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -45,25 +48,41 @@ fun CreateSalaScreen(
     var creandoSala by remember { mutableStateOf(false) }
     var errorCreacion by remember { mutableStateOf<String?>(null) }
 
+    var centroUsuario by remember { mutableStateOf("") }
+    var asignaturasUsuario by remember { mutableStateOf<List<String>>(emptyList()) }
+
     val clipboardManager = LocalClipboardManager.current
     val scrollState = rememberScrollState()
+    val uid = remember { FirebaseAuth.getInstance().currentUser?.uid }
 
-    val etiquetasPredefinidas = listOf(
-        "Matemáticas", "Química", "Física", "Biología",
-        "Programación", "Historia", "Idiomas", "Apuntes",
-        "Exámenes"
-    )
+    LaunchedEffect(uid) {
+        if (!uid.isNullOrBlank()) {
+            FirebaseFirestore.getInstance().collection("users").document(uid).get()
+                .addOnSuccessListener { doc ->
+                    centroUsuario = doc.getString("centro") ?: ""
+                    asignaturasUsuario = (doc.get("asignaturas") as? List<*>)
+                        ?.filterIsInstance<String>() ?: emptyList()
+                }
+        }
+    }
+
+    val etiquetasPredefinidas = remember(asignaturasUsuario) {
+        val base = listOf(
+            "40983 PAMN", "40980 Informática Gráfica", "Matemáticas",
+            "Química", "Física", "Programación", "Apuntes", "Exámenes"
+        )
+        (asignaturasUsuario + base).distinctBy { it.lowercase() }.take(9)
+    }
 
     val etiquetasSeleccionadas = remember { mutableStateListOf<String>() }
 
-    fun agregarEtiquetaManual() {
-        val limpia = etiquetaManual.trim()
+    fun agregarEtiqueta(valor: String) {
+        val limpia = valor.trim()
         if (limpia.isEmpty() || etiquetasSeleccionadas.size >= 2) return
         val yaExiste = etiquetasSeleccionadas.any { it.equals(limpia, ignoreCase = true) }
         if (!yaExiste) {
             etiquetasSeleccionadas.add(limpia)
         }
-        etiquetaManual = ""
     }
 
     Column(
@@ -112,7 +131,7 @@ fun CreateSalaScreen(
                 nombreSala = it
                 errorCreacion = null
             },
-            placeholder = { Text("Ej. Prácticas Informática Gráfica") },
+            placeholder = { Text("Ej. Prácticas PAMN ULPGC") },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             singleLine = true,
@@ -238,7 +257,7 @@ fun CreateSalaScreen(
         Spacer(modifier = Modifier.height(24.dp))
 
         Text(
-            text = "Etiquetas y código de asignatura",
+            text = "Etiquetas de asignatura o centro",
             modifier = Modifier.fillMaxWidth(),
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
@@ -248,11 +267,40 @@ fun CreateSalaScreen(
         Spacer(modifier = Modifier.height(6.dp))
 
         Text(
-            text = "Elige una etiqueta rápida o escribe el código/asignatura de tu grado (ej. 40980 Informática Gráfica). Máximo 2.",
+            text = "Añade tu centro de Canarias o el código/asignatura para que tus compañeros te encuentren. Máximo 2.",
             modifier = Modifier.fillMaxWidth(),
             fontSize = 13.sp,
             color = Color.Gray
         )
+
+        if (centroUsuario.isNotBlank()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            val centroYaPuesto = etiquetasSeleccionadas.any { it.equals(centroUsuario, ignoreCase = true) }
+            FilterChip(
+                selected = centroYaPuesto,
+                onClick = {
+                    if (centroYaPuesto) {
+                        etiquetasSeleccionadas.removeAll { it.equals(centroUsuario, ignoreCase = true) }
+                    } else {
+                        agregarEtiqueta(centroUsuario)
+                    }
+                },
+                enabled = !creandoSala && (centroYaPuesto || etiquetasSeleccionadas.size < 2),
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.School,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                label = {
+                    Text(
+                        text = if (centroYaPuesto) "Centro añadido: $centroUsuario" else "Etiquetar mi centro: $centroUsuario",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            )
+        }
 
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -263,8 +311,8 @@ fun CreateSalaScreen(
         ) {
             OutlinedTextField(
                 value = etiquetaManual,
-                onValueChange = { if (it.length <= 40) etiquetaManual = it },
-                placeholder = { Text("Ej. 40980 Informática Gráfica", fontSize = 13.sp) },
+                onValueChange = { if (it.length <= 45) etiquetaManual = it },
+                placeholder = { Text("Ej. 40983 PAMN o IES El Doctorado", fontSize = 13.sp) },
                 singleLine = true,
                 enabled = !creandoSala && etiquetasSeleccionadas.size < 2,
                 modifier = Modifier.weight(1f),
@@ -278,7 +326,10 @@ fun CreateSalaScreen(
             )
 
             FilledIconButton(
-                onClick = { agregarEtiquetaManual() },
+                onClick = {
+                    agregarEtiqueta(etiquetaManual)
+                    etiquetaManual = ""
+                },
                 enabled = !creandoSala && etiquetaManual.isNotBlank() && etiquetasSeleccionadas.size < 2,
                 shape = RoundedCornerShape(14.dp),
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFF64B5F6)),
@@ -359,7 +410,7 @@ fun CreateSalaScreen(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(150.dp),
+                .height(140.dp),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD))
         ) {
@@ -374,18 +425,19 @@ fun CreateSalaScreen(
                     imageVector = Icons.Default.Groups,
                     contentDescription = "Imagen de la sala",
                     tint = Color(0xFF64B5F6),
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(44.dp)
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Imagen de la sala",
+                    text = "Sala colaborativa EstudiaMentes",
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF424242)
                 )
                 Text(
-                    text = "Próximamente podrás personalizarla",
+                    text = "Temporizador y ranking sincronizados en tiempo real",
                     fontSize = 12.sp,
-                    color = Color.Gray
+                    color = Color.Gray,
+                    textAlign = TextAlign.Center
                 )
             }
         }
@@ -400,6 +452,12 @@ fun CreateSalaScreen(
                 } else {
                     creandoSala = true
                     errorCreacion = null
+
+                    etiquetasSeleccionadas.forEach { tag ->
+                        if (!tag.equals(centroUsuario, ignoreCase = true)) {
+                            CatalogoEducativoRepository.registrarAsignaturaSiNoExiste(tag)
+                        }
+                    }
 
                     crearGrupo(
                         nombre = nombreSala.trim(),
@@ -499,7 +557,7 @@ fun CreateSalaScreen(
                     } else {
                         Spacer(modifier = Modifier.height(14.dp))
                         Text(
-                            text = "Tu sala es pública: aparecerá en el buscador por su nombre o etiqueta de asignatura.",
+                            text = "Tu sala es pública: aparecerá en el buscador por su nombre, centro o etiqueta de asignatura.",
                             textAlign = TextAlign.Center,
                             fontSize = 13.sp,
                             color = Color.Gray

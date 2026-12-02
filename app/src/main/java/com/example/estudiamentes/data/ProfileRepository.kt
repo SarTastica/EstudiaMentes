@@ -18,6 +18,7 @@ class ProfileRepository {
         studyLevel: String,
         center: String,
         branch: String,
+        asignaturas: List<String> = emptyList(),
         selectedDays: List<String>,
         studyHoursPerDay: Float,
         studyTime: String,
@@ -31,12 +32,29 @@ class ProfileRepository {
             return
         }
 
+        if (center.isNotBlank()) {
+            CatalogoEducativoRepository.registrarCentroSiNoExiste(center)
+        }
+        asignaturas.forEach {
+            CatalogoEducativoRepository.registrarAsignaturaSiNoExiste(it)
+        }
+
+        val centroKey = CatalogoEducativoRepository.normalizarTexto(center)
+        val etiquetasBusqueda = buildList {
+            if (centroKey.isNotBlank()) add(centroKey)
+            if (branch.isNotBlank()) add(CatalogoEducativoRepository.normalizarTexto(branch))
+            asignaturas.forEach { add(CatalogoEducativoRepository.normalizarTexto(it)) }
+        }.distinct()
+
         val profileData = hashMapOf(
             "nombre" to name,
             "username" to username,
             "nivelEstudios" to studyLevel,
             "centro" to center,
+            "centroKey" to centroKey,
             "rama" to branch,
+            "asignaturas" to asignaturas,
+            "etiquetasBusqueda" to etiquetasBusqueda,
             "diasEstudio" to selectedDays,
             "horasPorDia" to studyHoursPerDay,
             "horaEstudio" to studyTime,
