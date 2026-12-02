@@ -1,10 +1,12 @@
 package com.example.estudiamentes.ui.screens
 
 import android.Manifest
+import android.app.Activity
 import android.app.TimePickerDialog
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -14,11 +16,16 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,10 +35,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
+import com.example.estudiamentes.data.AuthRepository
+import com.example.estudiamentes.data.CatalogoEducativoRepository
 import com.example.estudiamentes.notifications.StudyReminderScheduler
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -41,6 +53,7 @@ private val EditBlue = Color(0xFF1E88E5)
 private val EditLightBlue = Color(0xFFE2F4FF)
 private val AllWeekDays = listOf("L", "M", "X", "J", "V", "S", "D")
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditProfileScreen(
     currentUsername: String = "",
@@ -51,14 +64,17 @@ fun EditProfileScreen(
     onAccountDeleted: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val activity = context as? Activity
     val auth = remember { FirebaseAuth.getInstance() }
     val db = remember { FirebaseFirestore.getInstance() }
     val storage = remember { FirebaseStorage.getInstance() }
+    val authRepository = remember { AuthRepository() }
     val uid = auth.currentUser?.uid
 
     var nombre by remember { mutableStateOf("") }
     var username by remember { mutableStateOf(currentUsername) }
     var nivelEstudios by remember { mutableStateOf("") }
+    var centro by remember { mutableStateOf("") }
     var rama by remember { mutableStateOf("") }
     var selectedDays by remember { mutableStateOf(listOf("L", "M", "X", "J", "V")) }
     var horaEstudio by remember { mutableStateOf("17:00") }
@@ -67,11 +83,35 @@ fun EditProfileScreen(
     var photoUri by remember { mutableStateOf<Uri?>(null) }
     var dailyGoal by remember { mutableFloatStateOf(currentDailyGoal.coerceIn(1f, 24f)) }
 
+    var centrosSugeridos by remember { mutableStateOf<List<String>>(emptyList()) }
+    var isCenterExpanded by remember { mutableStateOf(false) }
+    var isBranchExpanded by remember { mutableStateOf(false) }
+
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    var confirmEmail by remember { mutableStateOf(auth.currentUser?.email ?: "") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var showConfirmPassword by remember { mutableStateOf(false) }
+    var deleteDialogError by remember { mutableStateOf<String?>(null) }
+
+    val tienePassword = remember { authRepository.tienePasswordProveedor() }
+    val socialProviderId = remember { authRepository.proveedorSocialId() }
+
+    val ramasDisponibles = remember(centro, nivelEstudios) {
+        CatalogoEducativoRepository.obtenerRamasSegunCentro(centro, nivelEstudios)
+    }
+    val ramasFiltradas = remember(rama, ramasDisponibles) {
+        val q = CatalogoEducativoRepository.normalizarTexto(rama)
+        if (q.isEmpty()) ramasDisponibles
+        else ramasDisponibles.filter { CatalogoEducativoRepository.normalizarTexto(it).contains(q) }
+    }
+    val esUniversidad = CatalogoEducativoRepository.normalizarTexto(centro).let {
+        it.contains("universidad") || it.contains("ulpgc") || it.contains("ull") || it.contains("uned")
+    } || nivelEstudios.equals("Universidad", ignoreCase = true)
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -96,6 +136,7 @@ fun EditProfileScreen(
                     nombre = document.getString("nombre") ?: document.getString("name") ?: ""
                     username = document.getString("username") ?: ""
                     nivelEstudios = document.getString("nivelEstudios") ?: ""
+                    centro = document.getString("centro") ?: ""
                     rama = document.getString("rama") ?: ""
                     existingPhotoUrl = document.getString("foto")
                     horaEstudio = document.getString("horaEstudio")?.takeIf { it.contains(":") } ?: "17:00"
@@ -115,11 +156,27 @@ fun EditProfileScreen(
     fun persistProfileUpdates(finalPhotoUrl: String?) {
         if (uid == null) return
         val cleanUsername = username.trim()
+        val cleanCentro = centro.trim()
+        val cleanRama = rama.trim()
+
+        if (cleanCentro.isNotBlank()) {
+            CatalogoEducativoRepository.registrarCentroSiNoExiste(cleanCentro)
+        }
+
+        val centroKey = CatalogoEducativoRepository.normalizarTexto(cleanCentro)
+        val etiquetasBusqueda = buildList {
+            if (centroKey.isNotBlank()) add(centroKey)
+            if (cleanRama.isNotBlank()) add(CatalogoEducativoRepository.normalizarTexto(cleanRama))
+        }.distinct()
+
         val updates = mutableMapOf<String, Any?>(
             "nombre" to nombre.trim(),
             "username" to cleanUsername,
             "nivelEstudios" to nivelEstudios.trim(),
-            "rama" to rama.trim(),
+            "centro" to cleanCentro,
+            "centroKey" to centroKey,
+            "rama" to cleanRama,
+            "etiquetasBusqueda" to etiquetasBusqueda,
             "diasEstudio" to selectedDays,
             "horasPorDia" to dailyGoal.toInt(),
             "horaEstudio" to horaEstudio
@@ -153,12 +210,34 @@ fun EditProfileScreen(
             .verticalScroll(rememberScrollState())
             .padding(24.dp)
     ) {
-        Text(
-            text = "Editar perfil",
-            fontSize = 32.sp,
-            fontWeight = FontWeight.Bold,
-            color = EditBlue
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Editar perfil",
+                fontSize = 32.sp,
+                fontWeight = FontWeight.Bold,
+                color = EditBlue
+            )
+            IconButton(
+                onClick = {
+                    confirmEmail = auth.currentUser?.email ?: ""
+                    confirmPassword = ""
+                    deleteDialogError = null
+                    showDeleteDialog = true
+                },
+                enabled = !saving && !deleting
+            ) {
+                Icon(
+                    imageVector = Icons.Default.DeleteForever,
+                    contentDescription = "Eliminar cuenta",
+                    tint = Color(0xFFE53935),
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(12.dp))
         Box(
@@ -214,7 +293,7 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Nombre (puede repetirse)
+            // Nombre
             Text("Nombre", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.Black)
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
@@ -242,8 +321,72 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            // Centro educativo (Canarias)
+            Text("Centro educativo (Canarias)", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.Black)
+            Spacer(modifier = Modifier.height(6.dp))
+            Box(modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = centro,
+                    onValueChange = { nuevo ->
+                        centro = nuevo
+                        CatalogoEducativoRepository.buscarCentros(nuevo) { resultados ->
+                            centrosSugeridos = resultados
+                            isCenterExpanded = nuevo.trim().isNotEmpty()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    placeholder = { Text("Ej. IES El Doctorado, ULPGC...") }
+                )
+
+                DropdownMenu(
+                    expanded = isCenterExpanded && (centrosSugeridos.isNotEmpty() || centro.trim().length >= 3),
+                    onDismissRequest = { isCenterExpanded = false },
+                    modifier = Modifier
+                        .fillMaxWidth(0.85f)
+                        .background(Color.White),
+                    properties = androidx.compose.ui.window.PopupProperties(focusable = false)
+                ) {
+                    centrosSugeridos.forEach { sugerencia ->
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(Icons.Default.School, contentDescription = null, tint = EditBlue)
+                            },
+                            text = { Text(sugerencia, color = Color.DarkGray) },
+                            onClick = {
+                                centro = sugerencia
+                                rama = ""
+                                isCenterExpanded = false
+                            }
+                        )
+                    }
+                    val limpio = centro.trim()
+                    if (limpio.length >= 3 && centrosSugeridos.none { it.equals(limpio, ignoreCase = true) }) {
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(Icons.Default.Add, contentDescription = null, tint = Color(0xFF2E7D32))
+                            },
+                            text = {
+                                Text(
+                                    text = "Registrar \"$limpio\"",
+                                    color = Color(0xFF2E7D32),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            onClick = {
+                                centro = limpio
+                                isCenterExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
             // Estudios
-            Text("Tus estudios", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.Black)
+            Text("Nivel de estudios", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.Black)
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
                 value = nivelEstudios,
@@ -251,22 +394,62 @@ fun EditProfileScreen(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
-                placeholder = { Text("Ej. Grado en Ingeniería Informática / Bachillerato") }
+                placeholder = { Text("Ej. Universidad / Bachillerato / Ciclo Formativo") }
             )
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Rama
-            Text("Tu rama", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.Black)
-            Spacer(modifier = Modifier.height(6.dp))
-            OutlinedTextField(
-                value = rama,
-                onValueChange = { rama = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                placeholder = { Text("Ej. Ciencias e Ingeniería / Salud / Humanidades") }
+            // Rama / Carrera dinámica según centro
+            Text(
+                text = if (esUniversidad) "Tu carrera / grado" else "Tu rama",
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                color = Color.Black
             )
+            Spacer(modifier = Modifier.height(6.dp))
+            ExposedDropdownMenuBox(
+                expanded = isBranchExpanded,
+                onExpandedChange = { isBranchExpanded = !isBranchExpanded },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedTextField(
+                    value = rama,
+                    onValueChange = {
+                        rama = it
+                        isBranchExpanded = true
+                    },
+                    readOnly = !esUniversidad,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isBranchExpanded) },
+                    placeholder = {
+                        Text(if (esUniversidad) "Ej. Ingeniería Informática, Enfermería..." else "Selecciona tu rama")
+                    }
+                )
+
+                if (ramasFiltradas.isNotEmpty()) {
+                    ExposedDropdownMenu(
+                        expanded = isBranchExpanded,
+                        onDismissRequest = { isBranchExpanded = false },
+                        modifier = Modifier
+                            .heightIn(max = 220.dp)
+                            .background(Color.White)
+                    ) {
+                        ramasFiltradas.forEach { opcion ->
+                            DropdownMenuItem(
+                                text = { Text(opcion, color = Color.DarkGray) },
+                                onClick = {
+                                    rama = opcion
+                                    isBranchExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(22.dp))
 
@@ -355,7 +538,7 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Guardar cambios (comprobando unicidad de username)
+            // Guardar cambios
             Button(
                 onClick = {
                     val cleanUsername = username.trim()
@@ -437,9 +620,14 @@ fun EditProfileScreen(
             HorizontalDivider(color = Color(0xFFEEEEEE))
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Eliminar cuenta por completo
+            // Eliminar cuenta permanentemente
             OutlinedButton(
-                onClick = { showDeleteDialog = true },
+                onClick = {
+                    confirmEmail = auth.currentUser?.email ?: ""
+                    confirmPassword = ""
+                    deleteDialogError = null
+                    showDeleteDialog = true
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -453,44 +641,157 @@ fun EditProfileScreen(
                 Text("Eliminar cuenta permanentemente", fontWeight = FontWeight.Bold)
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(80.dp))
         }
     }
 
     if (showDeleteDialog) {
         AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text("¿Eliminar cuenta por completo?") },
+            onDismissRequest = {
+                if (!deleting) showDeleteDialog = false
+            },
+            shape = RoundedCornerShape(20.dp),
+            containerColor = Color.White,
+            title = {
+                Text(
+                    text = "Eliminar cuenta permanentemente",
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFE53935)
+                )
+            },
             text = {
-                Text("Se borrarán tu perfil, tus manzanas, tus tareas y tu acceso a EstudiaMentes. Esta acción no se puede deshacer.")
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "Esta acción es irreversible: se borrarán tu perfil, tus manzanas, tus sesiones de estudio y tus salas. Para verificar que eres tú, confirma tus credenciales:",
+                        fontSize = 13.sp,
+                        color = Color.DarkGray
+                    )
+
+                    if (tienePassword) {
+                        OutlinedTextField(
+                            value = confirmEmail,
+                            onValueChange = {
+                                confirmEmail = it
+                                deleteDialogError = null
+                            },
+                            label = { Text("Correo electrónico") },
+                            singleLine = true,
+                            enabled = !deleting,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+
+                        OutlinedTextField(
+                            value = confirmPassword,
+                            onValueChange = {
+                                confirmPassword = it
+                                deleteDialogError = null
+                            },
+                            label = { Text("Contraseña") },
+                            singleLine = true,
+                            enabled = !deleting,
+                            visualTransformation = if (showConfirmPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            trailingIcon = {
+                                IconButton(onClick = { showConfirmPassword = !showConfirmPassword }) {
+                                    Icon(
+                                        imageVector = if (showConfirmPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = "Mostrar contraseña"
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    } else {
+                        val nombreProveedor = when (socialProviderId) {
+                            "google.com" -> "Google"
+                            "facebook.com" -> "Facebook"
+                            else -> "tu proveedor de acceso"
+                        }
+                        Text(
+                            text = "Tu cuenta está vinculada con $nombreProveedor (${auth.currentUser?.email ?: ""}). Pulsa «Verificar y eliminar» para confirmar tu identidad.",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.Black
+                        )
+                    }
+
+                    deleteDialogError?.let { err ->
+                        Text(
+                            text = err,
+                            color = Color(0xFFE53935),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
-                        showDeleteDialog = false
-                        val user = auth.currentUser ?: return@TextButton
                         deleting = true
-                        db.collection("users").document(user.uid).delete()
-                            .addOnCompleteListener {
-                                storage.reference.child("profile_photos/${user.uid}.jpg").delete()
-                                user.delete()
-                                    .addOnSuccessListener {
-                                        deleting = false
-                                        onAccountDeleted()
-                                    }
-                                    .addOnFailureListener {
-                                        deleting = false
-                                        errorMessage = "Por seguridad, cierra sesión y vuelve a entrar antes de eliminar tu cuenta."
-                                    }
+                        deleteDialogError = null
+
+                        if (tienePassword) {
+                            authRepository.eliminarCuentaConEmailYPassword(
+                                emailConfirmado = confirmEmail,
+                                password = confirmPassword
+                            ) { exito, mensajeError ->
+                                deleting = false
+                                if (exito) {
+                                    showDeleteDialog = false
+                                    Toast.makeText(context, "Cuenta eliminada permanentemente", Toast.LENGTH_SHORT).show()
+                                    onAccountDeleted()
+                                } else {
+                                    deleteDialogError = mensajeError
+                                }
                             }
-                    }
+                        } else if (activity != null && socialProviderId != null) {
+                            authRepository.eliminarCuentaConProveedorSocial(
+                                activity = activity,
+                                providerId = socialProviderId
+                            ) { exito, mensajeError ->
+                                deleting = false
+                                if (exito) {
+                                    showDeleteDialog = false
+                                    Toast.makeText(context, "Cuenta eliminada permanentemente", Toast.LENGTH_SHORT).show()
+                                    onAccountDeleted()
+                                } else {
+                                    deleteDialogError = mensajeError
+                                }
+                            }
+                        } else {
+                            deleting = false
+                            deleteDialogError = "No se pudo verificar el método de acceso."
+                        }
+                    },
+                    enabled = !deleting && (!tienePassword || (confirmEmail.isNotBlank() && confirmPassword.isNotBlank())),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935)),
+                    shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text("Eliminar", color = Color(0xFFE53935), fontWeight = FontWeight.Bold)
+                    if (deleting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text(
+                            text = if (tienePassword) "Eliminar permanentemente" else "Verificar y eliminar",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("Cancelar")
+                TextButton(
+                    onClick = { showDeleteDialog = false },
+                    enabled = !deleting
+                ) {
+                    Text("Cancelar", color = Color.Gray)
                 }
             }
         )

@@ -2,29 +2,121 @@ package com.example.estudiamentes.data
 
 import android.app.Activity
 import com.google.firebase.auth.AuthCredential
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.storage.FirebaseStorage
 
 class AuthRepository {
 
     private val firebaseAuth: FirebaseAuth = FirebaseAuth.getInstance()
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
+    private val storage: FirebaseStorage = FirebaseStorage.getInstance()
 
     private fun traducirErrorFirebase(exception: Exception?): String {
         return when (exception) {
             is FirebaseAuthUserCollisionException ->
                 "Ya existe una cuenta con este correo usando otro método de inicio de sesión."
             is FirebaseAuthInvalidCredentialsException ->
-                "El correo o la contraseña no son válidos."
+                "El correo o la contraseña no son correctos."
             is FirebaseAuthInvalidUserException ->
                 "No existe ninguna cuenta registrada con este correo."
+            is FirebaseAuthRecentLoginRequiredException ->
+                "Por seguridad, verifica de nuevo tus credenciales para continuar."
             else -> exception?.localizedMessage ?: "Ha ocurrido un error de autenticación."
         }
+    }
+
+    fun tienePasswordProveedor(): Boolean {
+        val user = firebaseAuth.currentUser ?: return false
+        return user.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID }
+    }
+
+    fun proveedorSocialId(): String? {
+        val user = firebaseAuth.currentUser ?: return null
+        return user.providerData
+            .map { it.providerId }
+            .firstOrNull { it == "google.com" || it == "facebook.com" }
+    }
+
+    fun eliminarCuentaConEmailYPassword(
+        emailConfirmado: String,
+        password: String,
+        onResult: (Boolean, String?) -> Unit
+    ) {
+        val user = firebaseAuth.currentUser
+        if (user == null) {
+            onResult(false, "No hay ninguna sesión activa.")
+            return
+        }
+
+        val emailReal = user.email?.trim() ?: ""
+        val emailEscrito = emailConfirmado.trim()
+
+        if (emailEscrito.isBlank() || !emailEscrito.equals(emailReal, ignoreCase = true)) {
+            onResult(false, "El correo electrónico no coincide con el de esta cuenta.")
+            return
+        }
+
+        if (password.isBlank()) {
+            onResult(false, "Introduce tu contraseña para confirmar.")
+            return
+        }
+
+        val credential = EmailAuthProvider.getCredential(emailReal, password)
+        user.reauthenticate(credential)
+            .addOnSuccessListener {
+                borrarDatosYUsuario(user, onResult)
+            }
+            .addOnFailureListener { e ->
+                onResult(false, traducirErrorFirebase(e))
+            }
+    }
+
+    fun eliminarCuentaConProveedorSocial(
+        activity: Activity,
+        providerId: String,
+        onResult: (Boolean, String?) -> Unit
+    ) {
+        val user = firebaseAuth.currentUser
+        if (user == null) {
+            onResult(false, "No hay ninguna sesión activa.")
+            return
+        }
+
+        val provider = OAuthProvider.newBuilder(providerId).build()
+        user.startActivityForReauthenticateWithProvider(activity, provider)
+            .addOnSuccessListener {
+                borrarDatosYUsuario(user, onResult)
+            }
+            .addOnFailureListener { e ->
+                onResult(false, traducirErrorFirebase(e))
+            }
+    }
+
+    private fun borrarDatosYUsuario(
+        user: FirebaseUser,
+        onResult: (Boolean, String?) -> Unit
+    ) {
+        val uid = user.uid
+        firestore.collection("users").document(uid).delete()
+            .addOnCompleteListener {
+                storage.reference.child("profile_photos/$uid.jpg").delete()
+                user.delete()
+                    .addOnSuccessListener {
+                        firebaseAuth.signOut()
+                        onResult(true, null)
+                    }
+                    .addOnFailureListener { e ->
+                        onResult(false, traducirErrorFirebase(e))
+                    }
+            }
     }
 
     fun register(

@@ -358,11 +358,40 @@ fun ArchivosScreen(
                     contentPadding = PaddingValues(bottom = 84.dp)
                 ) {
                     items(apuntesFiltrados, key = { it.id }) { apunte ->
+                        val dioLike = uid != null && apunte.likesIds.contains(uid)
+                        val dioDislike = uid != null && apunte.dislikesIds.contains(uid)
+
                         ArchivoItemCard(
                             apunte = apunte,
                             esPropio = apunte.autorId == uid,
                             esFavorito = idsFavoritos.contains(apunte.id),
+                            dioLike = dioLike,
+                            dioDislike = dioDislike,
                             mostrarBadgePrivacidad = tabSeleccionada == 1,
+                            onToggleLike = {
+                                if (uid != null) {
+                                    repository.toggleValoracion(
+                                        uid = uid,
+                                        apunte = apunte,
+                                        nombreUsuarioActual = nombreUsuarioActual,
+                                        esLike = true,
+                                        yaDioLike = dioLike,
+                                        yaDioDislike = dioDislike
+                                    )
+                                }
+                            },
+                            onToggleDislike = {
+                                if (uid != null) {
+                                    repository.toggleValoracion(
+                                        uid = uid,
+                                        apunte = apunte,
+                                        nombreUsuarioActual = nombreUsuarioActual,
+                                        esLike = false,
+                                        yaDioLike = dioLike,
+                                        yaDioDislike = dioDislike
+                                    )
+                                }
+                            },
                             onToggleFavorito = {
                                 if (uid != null) {
                                     repository.toggleFavorito(

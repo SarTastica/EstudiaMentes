@@ -50,7 +50,11 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -105,7 +109,11 @@ fun ArchivoItemCard(
     apunte: ApunteGeneral,
     esPropio: Boolean,
     esFavorito: Boolean,
+    dioLike: Boolean,
+    dioDislike: Boolean,
     mostrarBadgePrivacidad: Boolean,
+    onToggleLike: () -> Unit,
+    onToggleDislike: () -> Unit,
     onToggleFavorito: () -> Unit,
     onBorrarOOcultar: () -> Unit,
     onClick: () -> Unit
@@ -132,121 +140,193 @@ fun ArchivoItemCard(
         color = Color.White,
         border = BorderStroke(1.dp, EstudioColors.primary.copy(alpha = 0.15f))
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(start = 12.dp, top = 12.dp, bottom = 10.dp, end = 6.dp)
         ) {
-            Surface(
-                modifier = Modifier.size(44.dp),
-                shape = CircleShape,
-                color = fondoIcono
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icono,
-                        contentDescription = apunte.tipo,
-                        tint = colorIcono,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = apunte.titulo,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = EstudioColors.navy,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (mostrarBadgePrivacidad) {
-                        Spacer(modifier = Modifier.width(6.dp))
+                Surface(
+                    modifier = Modifier.size(44.dp),
+                    shape = CircleShape,
+                    color = fondoIcono
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (apunte.esPublico) Icons.Default.Public else Icons.Default.Lock,
-                            contentDescription = if (apunte.esPublico) "Público" else "Privado",
-                            tint = EstudioColors.secondaryText,
-                            modifier = Modifier.size(14.dp)
+                            imageVector = icono,
+                            contentDescription = apunte.tipo,
+                            tint = colorIcono,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (apunte.categoria.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = EstudioColors.primarySoft
-                        ) {
-                            Text(
-                                text = apunte.categoria,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = EstudioColors.primary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = apunte.titulo,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = EstudioColors.navy,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (mostrarBadgePrivacidad) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = if (apunte.esPublico) Icons.Default.Public else Icons.Default.Lock,
+                                contentDescription = if (apunte.esPublico) "Público" else "Privado",
+                                tint = EstudioColors.secondaryText,
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                     }
-                    if (apunte.etiqueta.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = EstudioColors.meadow
-                        ) {
-                            Text(
-                                text = apunte.etiqueta,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF2E7D32),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-                }
 
-                if (apunte.descripcion.isNotBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (apunte.categoria.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = EstudioColors.primarySoft
+                            ) {
+                                Text(
+                                    text = apunte.categoria,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = EstudioColors.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        if (apunte.etiqueta.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = EstudioColors.meadow
+                            ) {
+                                Text(
+                                    text = apunte.etiqueta,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF2E7D32),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (apunte.descripcion.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = apunte.descripcion,
+                            fontSize = 12.sp,
+                            color = EstudioColors.navy.copy(alpha = 0.8f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = apunte.descripcion,
-                        fontSize = 12.sp,
-                        color = EstudioColors.navy.copy(alpha = 0.8f),
-                        maxLines = 2,
+                        text = "Por ${apunte.autorNombre} • $fechaTexto",
+                        fontSize = 11.sp,
+                        color = EstudioColors.secondaryText,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Por ${apunte.autorNombre} • $fechaTexto",
-                    fontSize = 11.sp,
-                    color = EstudioColors.secondaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                IconButton(onClick = onToggleFavorito) {
+                    Icon(
+                        imageVector = if (esFavorito) Icons.Default.Star else Icons.Default.StarBorder,
+                        contentDescription = "Favorito",
+                        tint = if (esFavorito) Color(0xFFFFB300) else EstudioColors.secondaryText
+                    )
+                }
+
+                IconButton(onClick = onBorrarOOcultar) {
+                    Icon(
+                        imageVector = if (esPropio) Icons.Default.DeleteOutline else Icons.Default.VisibilityOff,
+                        contentDescription = if (esPropio) "Borrar archivo" else "Ocultar archivo",
+                        tint = if (esPropio) Color(0xFFE05252) else EstudioColors.secondaryText
+                    )
+                }
             }
 
-            IconButton(onClick = onToggleFavorito) {
-                Icon(
-                    imageVector = if (esFavorito) Icons.Default.Star else Icons.Default.StarBorder,
-                    contentDescription = "Favorito",
-                    tint = if (esFavorito) Color(0xFFFFB300) else EstudioColors.secondaryText
-                )
-            }
+            Spacer(modifier = Modifier.height(8.dp))
 
-            IconButton(onClick = onBorrarOOcultar) {
-                Icon(
-                    imageVector = if (esPropio) Icons.Default.DeleteOutline else Icons.Default.VisibilityOff,
-                    contentDescription = if (esPropio) "Borrar archivo" else "Ocultar archivo",
-                    tint = if (esPropio) Color(0xFFE05252) else EstudioColors.secondaryText
-                )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 56.dp, end = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    onClick = onToggleLike,
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (dioLike) Color(0xFFE8F5E9) else Color(0xFFF3F6FA),
+                    border = BorderStroke(
+                        1.dp,
+                        if (dioLike) Color(0xFF2E7D32) else Color.Transparent
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (dioLike) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                            contentDescription = "Me gusta",
+                            tint = if (dioLike) Color(0xFF2E7D32) else EstudioColors.secondaryText,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = apunte.likesIds.size.toString(),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (dioLike) Color(0xFF2E7D32) else EstudioColors.navy
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = onToggleDislike,
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (dioDislike) Color(0xFFFFEBEE) else Color(0xFFF3F6FA),
+                    border = BorderStroke(
+                        1.dp,
+                        if (dioDislike) Color(0xFFE53935) else Color.Transparent
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (dioDislike) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
+                            contentDescription = "No me gusta",
+                            tint = if (dioDislike) Color(0xFFE53935) else EstudioColors.secondaryText,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = apunte.dislikesIds.size.toString(),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (dioDislike) Color(0xFFE53935) else EstudioColors.navy
+                        )
+                    }
+                }
             }
         }
     }

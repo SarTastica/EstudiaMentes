@@ -124,6 +124,73 @@ class ArchivosRepository(
         }
     }
 
+    fun toggleValoracion(
+        uid: String,
+        apunte: ApunteGeneral,
+        nombreUsuarioActual: String,
+        esLike: Boolean,
+        yaDioLike: Boolean,
+        yaDioDislike: Boolean
+    ) {
+        val apunteRef = db.collection("apuntes").document(apunte.id)
+        val notifRef = if (apunte.autorId.isNotBlank() && apunte.autorId != uid) {
+            db.collection("users")
+                .document(apunte.autorId)
+                .collection("notificaciones")
+                .document("voto_${uid}_${apunte.id}")
+        } else null
+
+        if (esLike) {
+            if (yaDioLike) {
+                apunteRef.update("likesIds", FieldValue.arrayRemove(uid))
+                notifRef?.delete()
+            } else {
+                apunteRef.update(
+                    mapOf(
+                        "likesIds" to FieldValue.arrayUnion(uid),
+                        "dislikesIds" to FieldValue.arrayRemove(uid)
+                    )
+                )
+                notifRef?.set(
+                    hashMapOf(
+                        "tipo" to "LIKE",
+                        "emisorId" to uid,
+                        "emisorNombre" to nombreUsuarioActual,
+                        "apunteId" to apunte.id,
+                        "apunteTitulo" to apunte.titulo,
+                        "leida" to false,
+                        "timestamp" to System.currentTimeMillis()
+                    ),
+                    SetOptions.merge()
+                )
+            }
+        } else {
+            if (yaDioDislike) {
+                apunteRef.update("dislikesIds", FieldValue.arrayRemove(uid))
+                notifRef?.delete()
+            } else {
+                apunteRef.update(
+                    mapOf(
+                        "dislikesIds" to FieldValue.arrayUnion(uid),
+                        "likesIds" to FieldValue.arrayRemove(uid)
+                    )
+                )
+                notifRef?.set(
+                    hashMapOf(
+                        "tipo" to "DISLIKE",
+                        "emisorId" to uid,
+                        "emisorNombre" to nombreUsuarioActual,
+                        "apunteId" to apunte.id,
+                        "apunteTitulo" to apunte.titulo,
+                        "leida" to false,
+                        "timestamp" to System.currentTimeMillis()
+                    ),
+                    SetOptions.merge()
+                )
+            }
+        }
+    }
+
     fun ocultarApunte(uid: String, apunteId: String, onSuccess: () -> Unit) {
         val userRef = db.collection("users").document(uid)
         userRef.set(
@@ -187,6 +254,8 @@ class ArchivosRepository(
             "autorNombre" to autorNombre,
             "autorId" to uid,
             "esPublico" to esPublico,
+            "likesIds" to emptyList<String>(),
+            "dislikesIds" to emptyList<String>(),
             "timestamp" to System.currentTimeMillis()
         )
         db.collection("apuntes")

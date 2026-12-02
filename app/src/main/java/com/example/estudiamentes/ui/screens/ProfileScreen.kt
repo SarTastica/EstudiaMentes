@@ -45,8 +45,9 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.ceil
 
-data class NotificacionFavorito(
+data class NotificacionApunte(
     val id: String = "",
+    val tipo: String = "FAVORITO",
     val emisorNombre: String = "",
     val apunteTitulo: String = "",
     val timestamp: Long = 0L
@@ -66,6 +67,7 @@ fun ProfileScreen(
     var nombre by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("Cargando...") }
     var photoUrl by remember { mutableStateOf<String?>(null) }
+    var centro by remember { mutableStateOf("") }
     var nivelEstudios by remember { mutableStateOf("") }
     var rama by remember { mutableStateOf("") }
     var manzanas by remember { mutableIntStateOf(0) }
@@ -75,7 +77,7 @@ fun ProfileScreen(
 
     var stats by remember { mutableStateOf<StudyStats?>(null) }
     var misArchivos by remember { mutableStateOf<List<ApunteGeneral>>(emptyList()) }
-    var notificaciones by remember { mutableStateOf<List<NotificacionFavorito>>(emptyList()) }
+    var notificaciones by remember { mutableStateOf<List<NotificacionApunte>>(emptyList()) }
 
     var fotoFallback by remember { mutableStateOf<ApunteGeneral?>(null) }
     var pdfFallback by remember { mutableStateOf<ApunteGeneral?>(null) }
@@ -93,6 +95,7 @@ fun ProfileScreen(
                     nombre = document.getString("nombre") ?: document.getString("name") ?: ""
                     username = document.getString("username") ?: "Usuario"
                     photoUrl = document.getString("foto")
+                    centro = document.getString("centro") ?: ""
                     nivelEstudios = document.getString("nivelEstudios") ?: ""
                     rama = document.getString("rama") ?: ""
                     manzanas = document.getLong("manzanas")?.toInt() ?: 0
@@ -112,8 +115,9 @@ fun ProfileScreen(
             .orderBy("timestamp", Query.Direction.DESCENDING)
             .addSnapshotListener { snapshot, _ ->
                 notificaciones = snapshot?.documents?.map { doc ->
-                    NotificacionFavorito(
+                    NotificacionApunte(
                         id = doc.id,
+                        tipo = doc.getString("tipo") ?: "FAVORITO",
                         emisorNombre = doc.getString("emisorNombre") ?: "Un estudiante",
                         apunteTitulo = doc.getString("apunteTitulo") ?: "tu apunte",
                         timestamp = doc.getLong("timestamp") ?: 0L
@@ -179,7 +183,6 @@ fun ProfileScreen(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 28.dp)
     ) {
-        // Título
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -195,7 +198,6 @@ fun ProfileScreen(
             )
         }
 
-        // Botones superiores
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -222,7 +224,6 @@ fun ProfileScreen(
             }
         }
 
-        // Avatar, nombre, @username y estudios/rama
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -274,6 +275,16 @@ fun ProfileScreen(
                     fontSize = 24.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextDark
+                )
+            }
+
+            if (centro.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "🏫 $centro",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = BluePrimary
                 )
             }
 
@@ -375,7 +386,7 @@ fun ProfileScreen(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // Gráfica semanal (conservada intacta)
+        // Gráfica semanal
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -403,7 +414,7 @@ fun ProfileScreen(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // Notificaciones de favoritos recibidos
+        // Notificaciones de valoraciones y favoritos recibidos
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -420,14 +431,14 @@ fun ProfileScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.Star,
+                            imageVector = Icons.Default.NotificationsActive,
                             contentDescription = null,
-                            tint = Color(0xFFFFB300),
+                            tint = BluePrimary,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Favoritos recibidos (${notificaciones.size})",
+                            text = "Actividad en tus apuntes (${notificaciones.size})",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = TextDark
@@ -454,33 +465,52 @@ fun ProfileScreen(
 
                 if (notificaciones.isEmpty()) {
                     Text(
-                        text = "Cuando alguien guarde tus apuntes en favoritos, te avisaremos aquí.",
+                        text = "Cuando alguien dé Me gusta, No me gusta o guarde tus apuntes en favoritos, te avisaremos aquí.",
                         fontSize = 13.sp,
                         color = Color.Gray
                     )
                 } else {
-                    notificaciones.take(6).forEach { notif ->
+                    notificaciones.take(8).forEach { notif ->
                         val fecha = remember(notif.timestamp) {
                             if (notif.timestamp > 0L) {
                                 SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(notif.timestamp))
                             } else ""
                         }
+
+                        val (emoji, textoAccion, bgColor) = when (notif.tipo) {
+                            "LIKE" -> Triple(
+                                "👍",
+                                "${notif.emisorNombre} dio Me gusta a \"${notif.apunteTitulo}\"",
+                                Color(0xFFE8F5E9)
+                            )
+                            "DISLIKE" -> Triple(
+                                "👎",
+                                "${notif.emisorNombre} dio No me gusta a \"${notif.apunteTitulo}\"",
+                                Color(0xFFFFEBEE)
+                            )
+                            else -> Triple(
+                                "⭐",
+                                "${notif.emisorNombre} añadió a favoritos \"${notif.apunteTitulo}\"",
+                                Color(0xFFFFFBEB)
+                            )
+                        }
+
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp),
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFFFFBEB)
+                            color = bgColor
                         ) {
                             Row(
                                 modifier = Modifier.padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(text = "⭐", fontSize = 16.sp)
+                                Text(text = emoji, fontSize = 16.sp)
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "${notif.emisorNombre} añadió a favoritos \"${notif.apunteTitulo}\"",
+                                        text = textoAccion,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = TextDark
@@ -498,7 +528,7 @@ fun ProfileScreen(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // Mis archivos subidos
+        // Mis archivos subidos (con contadores de likes y dislikes)
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -590,13 +620,25 @@ fun ProfileScreen(
                                             modifier = Modifier.size(13.dp)
                                         )
                                     }
-                                    if (apunte.etiqueta.isNotBlank()) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        if (apunte.etiqueta.isNotBlank()) {
+                                            Text(
+                                                text = "${apunte.categoria} • ${apunte.etiqueta}",
+                                                fontSize = 11.sp,
+                                                color = Color.Gray,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                        }
                                         Text(
-                                            text = "${apunte.categoria} • ${apunte.etiqueta}",
+                                            text = "👍 ${apunte.likesIds.size}   👎 ${apunte.dislikesIds.size}",
                                             fontSize = 11.sp,
-                                            color = Color.Gray,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = TextDark
                                         )
                                     }
                                 }
