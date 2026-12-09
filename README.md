@@ -87,4 +87,7 @@ Objetivos de la app:
 
 ## Gestión del proyecto
 
-
+La app se ha organizado en las siguientes ramas:
+- Master: siempre tendrá una versión ejecutable sin fallos y no se harán pruebas en ella.
+- Feature/x: se implementa cada nueva funcionalidad de esta manera.
+- Develop: todas las funcionalidades se juntarán en esta rama en donde se podrán corregir errores de merge o de problemas que surjan en un futuro.
