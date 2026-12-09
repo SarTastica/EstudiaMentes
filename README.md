@@ -30,9 +30,57 @@ Objetivos de la app:
 - **Notas** y **lista de tareas (to-do)**: La aplicación cuenta con un apartado donde poder apuntar notas y una lista de tareas que el usuario quiere hacer.
 
 ## Capturas de pantalla
-| Inicio / Cronómetro | Estadísticas | Grupos | Notas / To-do |
-|---|---|---|---|
-| ![](docs/screenshots/timer.png) | ![](docs/screenshots/stats.png) | ![](docs/screenshots/groups.png) | ![](docs/screenshots/notes.png) |
+
+### Autenticación
+
+<br>
+  <p align="center">
+    <img src="ImagesReadme/Inicio.jpeg" width="300">
+    <img src="ImagesReadme/Login.jpeg" width="300">
+    <img src="ImagesReadme/Register.jpeg" width="300">
+  </p>
+<br>
+
+### Home
+
+<br>
+  <p align="center">
+    <img src="ImagesReadme/Home1.jpeg" width="300">
+    <img src="ImagesReadme/Home2.jpeg" width="300">
+  </p>
+<br>
+
+### Cronómetro
+
+<br>
+  <p align="center">
+    <img src="ImagesReadme/Cronometro1.jpeg" width="300">
+    <img src="ImagesReadme/Cronometro3.jpeg" width="300">
+    <img src="ImagesReadme/Cronometro2.jpeg" width="300">
+  </p>
+<br>
+
+### Salas
+
+<br>
+  <p align="center">
+    <img src="ImagesReadme/Salas1.jpeg" width="300">
+    <img src="ImagesReadme/Salas2.jpeg" width="300">
+    <img src="ImagesReadme/Salas3.jpeg" width="300">
+    <img src="ImagesReadme/Salas4.jpeg" width="300">
+    <img src="ImagesReadme/Salas5.jpeg" width="300">
+  </p>
+<br>
+
+### Perfil
+
+<br>
+  <p align="center">
+    <img src="ImagesReadme/Perfil2.jpeg" width="300">
+    <img src="ImagesReadme/Perfil1.jpeg" width="300">
+    <img src="ImagesReadme/EditarPerfil1.jpeg" width="300">
+  </p>
+<br>
 
 ## Arquitectura
 
