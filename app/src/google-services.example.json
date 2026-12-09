@@ -1,4 +1,3 @@
-@'
 {
   "project_info": {
     "project_number": "000000000000",
@@ -38,4 +37,3 @@
   ],
   "configuration_version": "1"
 }
-'@ | Set-Content -Path "app/src/google-services.example.json" -Encoding UTF8
