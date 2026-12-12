@@ -190,8 +190,6 @@ fun HomeScreen(
             .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-
-        // 1. SALUDO Y FOTO DE PERFIL
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -242,7 +240,6 @@ fun HomeScreen(
             }
         }
 
-        // 2. ESTUDIO DE HOY
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
@@ -258,8 +255,6 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-
-                // Círculo de progreso diario
                 Box(
                     modifier = Modifier.size(116.dp),
                     contentAlignment = Alignment.Center
@@ -354,7 +349,6 @@ fun HomeScreen(
             }
         }
 
-        // 3. RENDIMIENTO SEMANAL
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -395,7 +389,6 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Barra del objetivo semanal
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -414,7 +407,6 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                // Barras de tiempo real por día
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -489,7 +481,6 @@ fun HomeScreen(
             }
         }
 
-        // 4. TO-DO Y NOTAS
         TodoNotesSection()
     }
 }

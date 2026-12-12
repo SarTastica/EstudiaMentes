@@ -3,13 +3,11 @@ package com.example.estudiamentes.ui.auth
 import android.app.Activity
 import android.util.Patterns
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.example.estudiamentes.data.AuthRepository
 import com.google.firebase.auth.AuthCredential
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 
 class AuthViewModel : ViewModel() {
 
@@ -103,14 +101,50 @@ class AuthViewModel : ViewModel() {
     }
 
     fun resetPassword(email: String) {
-        if (email.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+        if (email.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) {
             _authState.value = AuthState.Error("Introduce un correo electrónico válido")
             return
         }
 
-        viewModelScope.launch {
-            _authState.value = AuthState.Loading
-            _authState.value = AuthState.Success("Enlace enviado a tu correo")
+        _authState.value = AuthState.Loading
+        authRepository.sendPasswordResetEmail(email) { success, error ->
+            if (success) {
+                _authState.value = AuthState.Success(
+                    message = "Hemos enviado un enlace a ${email.trim()}. Ábrelo desde tu correo para establecer la nueva contraseña."
+                )
+            } else {
+                _authState.value = AuthState.Error(
+                    error ?: "No se pudo enviar el correo de recuperación"
+                )
+            }
+        }
+    }
+
+    fun confirmNewPassword(oobCode: String, newPassword: String, confirmPassword: String) {
+        if (oobCode.isBlank()) {
+            _authState.value = AuthState.Error("Introduce el código de verificación recibido en tu correo")
+            return
+        }
+        if (newPassword.length < 6) {
+            _authState.value = AuthState.Error("La contraseña debe tener al menos 6 caracteres")
+            return
+        }
+        if (newPassword != confirmPassword) {
+            _authState.value = AuthState.Error("Las contraseñas no coinciden")
+            return
+        }
+
+        _authState.value = AuthState.Loading
+        authRepository.confirmPasswordReset(oobCode, newPassword) { success, error ->
+            if (success) {
+                _authState.value = AuthState.Success(
+                    message = "Contraseña actualizada correctamente. Ya puedes iniciar sesión."
+                )
+            } else {
+                _authState.value = AuthState.Error(
+                    error ?: "El enlace o código no es válido o ha caducado"
+                )
+            }
         }
     }
 

@@ -23,10 +23,14 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun ResetPasswordScreen(
+    authViewModel: AuthViewModel = AuthViewModel(),
+    initialOobCode: String = "",
     onNavigateToLogin: () -> Unit = {}
 ) {
+    var oobCode by remember { mutableStateOf(initialOobCode) }
     var newPassword by remember { mutableStateOf("") }
     var confirmNewPassword by remember { mutableStateOf("") }
+    val authState by authViewModel.authState.collectAsState()
 
     val backgroundGradient = Brush.verticalGradient(
         colors = listOf(
@@ -65,13 +69,35 @@ fun ResetPasswordScreen(
                 )
 
                 Text(
-                    text = "Introduce y confirma tu nueva contraseña para actualizar el acceso a tu cuenta.",
+                    text = "Introduce el código recibido en tu correo y confirma tu nueva contraseña para actualizar el acceso a tu cuenta.",
                     fontSize = 14.sp,
                     color = Color.Gray,
                     textAlign = TextAlign.Center,
                     lineHeight = 20.sp,
                     modifier = Modifier.padding(bottom = 24.dp)
                 )
+
+                if (initialOobCode.isBlank()) {
+                    OutlinedTextField(
+                        value = oobCode,
+                        onValueChange = { oobCode = it },
+                        placeholder = { Text("código del correo", color = Color(0xFF90CAF9)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color(0xFF1E88E5),
+                            unfocusedTextColor = Color(0xFF42A5F5),
+                            cursorColor = Color(0xFF42A5F5),
+                            unfocusedContainerColor = Color.White,
+                            focusedContainerColor = Color.White,
+                            unfocusedBorderColor = Color(0xFF90CAF9),
+                            focusedBorderColor = Color(0xFF42A5F5)
+                        )
+                    )
+                }
 
                 OutlinedTextField(
                     value = newPassword,
@@ -85,6 +111,9 @@ fun ResetPasswordScreen(
                         .fillMaxWidth()
                         .padding(vertical = 6.dp),
                     colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color(0xFF1E88E5),
+                        unfocusedTextColor = Color(0xFF42A5F5),
+                        cursorColor = Color(0xFF42A5F5),
                         unfocusedContainerColor = Color.White,
                         focusedContainerColor = Color.White,
                         unfocusedBorderColor = Color(0xFF90CAF9),
@@ -104,6 +133,9 @@ fun ResetPasswordScreen(
                         .fillMaxWidth()
                         .padding(vertical = 6.dp),
                     colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color(0xFF1E88E5),
+                        unfocusedTextColor = Color(0xFF42A5F5),
+                        cursorColor = Color(0xFF42A5F5),
                         unfocusedContainerColor = Color.White,
                         focusedContainerColor = Color.White,
                         unfocusedBorderColor = Color(0xFF90CAF9),
@@ -114,7 +146,10 @@ fun ResetPasswordScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Button(
-                    onClick = { onNavigateToLogin() },
+                    onClick = {
+                        authViewModel.confirmNewPassword(oobCode, newPassword, confirmNewPassword)
+                    },
+                    enabled = authState !is AuthState.Loading,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
@@ -122,14 +157,40 @@ fun ResetPasswordScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF64B5F6))
                 ) {
                     Text(
-                        text = "Cambiar contraseña",
+                        text = if (authState is AuthState.Loading) "Actualizando..." else "Cambiar contraseña",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
+
+                when (val state = authState) {
+                    is AuthState.Error -> {
+                        Text(
+                            text = state.message,
+                            color = Color.Red,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    is AuthState.Success -> {
+                        if (state.message != null) {
+                            Text(
+                                text = state.message,
+                                color = Color(0xFF2E7D32),
+                                fontSize = 14.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+
+                    else -> {}
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
                     text = "Volver al inicio de sesión",
@@ -137,7 +198,10 @@ fun ResetPasswordScreen(
                     color = Color(0xFF64B5F6),
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .clickable { onNavigateToLogin() }
+                        .clickable {
+                            authViewModel.resetState()
+                            onNavigateToLogin()
+                        }
                         .padding(8.dp)
                 )
             }

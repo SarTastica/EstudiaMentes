@@ -121,6 +121,9 @@ fun SignUpScreen(
                         .fillMaxWidth()
                         .padding(vertical = 6.dp),
                     colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color(0xFF1E88E5),
+                        unfocusedTextColor = Color(0xFF42A5F5),
+                        cursorColor = Color(0xFF42A5F5),
                         unfocusedContainerColor = Color.White,
                         focusedContainerColor = Color.White,
                         unfocusedBorderColor = Color(0xFF90CAF9),
@@ -140,6 +143,9 @@ fun SignUpScreen(
                         .fillMaxWidth()
                         .padding(vertical = 6.dp),
                     colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color(0xFF1E88E5),
+                        unfocusedTextColor = Color(0xFF42A5F5),
+                        cursorColor = Color(0xFF42A5F5),
                         unfocusedContainerColor = Color.White,
                         focusedContainerColor = Color.White,
                         unfocusedBorderColor = Color(0xFF90CAF9),
@@ -159,6 +165,9 @@ fun SignUpScreen(
                         .fillMaxWidth()
                         .padding(vertical = 6.dp),
                     colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color(0xFF1E88E5),
+                        unfocusedTextColor = Color(0xFF42A5F5),
+                        cursorColor = Color(0xFF42A5F5),
                         unfocusedContainerColor = Color.White,
                         focusedContainerColor = Color.White,
                         unfocusedBorderColor = Color(0xFF90CAF9),

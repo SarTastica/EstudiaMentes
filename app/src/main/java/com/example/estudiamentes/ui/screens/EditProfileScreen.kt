@@ -278,7 +278,6 @@ fun EditProfileScreen(
         } else {
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Cabecera + Foto de perfil sincronizadas
             Box(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -427,7 +426,6 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Nombre (saludo en Home)
             Text("Nombre", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.Black)
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
@@ -441,7 +439,6 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Nombre de usuario (único)
             Text("Nombre de usuario (único)", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.Black)
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
@@ -455,7 +452,6 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Centro educativo (Canarias)
             Text("Centro educativo (Canarias)", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.Black)
             Spacer(modifier = Modifier.height(6.dp))
             Box(modifier = Modifier.fillMaxWidth()) {
@@ -519,7 +515,6 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Estudios
             Text("Nivel de estudios", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.Black)
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
@@ -533,7 +528,6 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Rama / Carrera dinámica según centro
             Text(
                 text = if (esUniversidad) "Tu carrera / grado" else "Tu rama",
                 fontWeight = FontWeight.Bold,
@@ -587,7 +581,6 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            // Días de estudio
             Text("Días que estudias", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.Black)
             Spacer(modifier = Modifier.height(10.dp))
             Row(
@@ -622,7 +615,6 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            // Hora de notificación
             Text("Hora de recordatorio para estudiar", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.Black)
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(
@@ -650,7 +642,6 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            // Objetivo diario
             Text("Horas de estudio al día", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.Black)
             Text(
                 text = "${dailyGoal.toInt()} ${if (dailyGoal.toInt() == 1) "hora" else "horas"}",
@@ -672,7 +663,6 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Guardar cambios
             Button(
                 onClick = {
                     val cleanUsername = username.trim()
@@ -807,7 +797,6 @@ fun EditProfileScreen(
             HorizontalDivider(color = Color(0xFFEEEEEE))
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Eliminar cuenta permanentemente
             OutlinedButton(
                 onClick = {
                     confirmEmail = auth.currentUser?.email ?: ""

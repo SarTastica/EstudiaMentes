@@ -339,6 +339,9 @@ fun StepTwo(
                     .fillMaxWidth()
                     .menuAnchor(),
                 colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color(0xFF1E88E5),
+                    unfocusedTextColor = Color(0xFF42A5F5),
+                    cursorColor = Color(0xFF42A5F5),
                     unfocusedBorderColor = Color(0xFF90CAF9),
                     focusedBorderColor = Color(0xFF42A5F5),
                     unfocusedContainerColor = Color.White,
@@ -398,6 +401,9 @@ fun StepTwo(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
                 colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color(0xFF1E88E5),
+                    unfocusedTextColor = Color(0xFF42A5F5),
+                    cursorColor = Color(0xFF42A5F5),
                     unfocusedBorderColor = Color(0xFF90CAF9),
                     focusedBorderColor = Color(0xFF42A5F5),
                     unfocusedContainerColor = Color.White,
@@ -492,6 +498,9 @@ fun StepTwo(
                     .fillMaxWidth()
                     .menuAnchor(),
                 colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color(0xFF1E88E5),
+                    unfocusedTextColor = Color(0xFF42A5F5),
+                    cursorColor = Color(0xFF42A5F5),
                     unfocusedBorderColor = Color(0xFF90CAF9),
                     focusedBorderColor = Color(0xFF42A5F5),
                     unfocusedContainerColor = Color.White,
@@ -655,6 +664,9 @@ fun StepThree(
                     fontWeight = FontWeight.Bold
                 ),
                 colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color(0xFF1E88E5),
+                    unfocusedTextColor = Color(0xFF42A5F5),
+                    cursorColor = Color(0xFF42A5F5),
                     unfocusedContainerColor = Color.White,
                     focusedContainerColor = Color.White,
                     unfocusedBorderColor = Color(0xFF90CAF9),
@@ -692,6 +704,9 @@ fun StepThree(
                     fontWeight = FontWeight.Bold
                 ),
                 colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color(0xFF1E88E5),
+                    unfocusedTextColor = Color(0xFF42A5F5),
+                    cursorColor = Color(0xFF42A5F5),
                     unfocusedContainerColor = Color.White,
                     focusedContainerColor = Color.White,
                     unfocusedBorderColor = Color(0xFF90CAF9),
@@ -823,6 +838,9 @@ fun FormTextField(
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth(),
             colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color(0xFF1E88E5),
+                unfocusedTextColor = Color(0xFF42A5F5),
+                cursorColor = Color(0xFF42A5F5),
                 unfocusedBorderColor = Color(0xFF90CAF9),
                 focusedBorderColor = Color(0xFF42A5F5),
                 unfocusedContainerColor = Color.White,

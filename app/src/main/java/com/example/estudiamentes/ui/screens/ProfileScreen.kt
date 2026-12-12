@@ -276,7 +276,6 @@ fun ProfileScreen(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 28.dp)
     ) {
-        // Barra superior
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -311,7 +310,6 @@ fun ProfileScreen(
             }
         }
 
-        // Cabecera + Avatar centrado superpuesto
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -321,7 +319,6 @@ fun ProfileScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Foto de cabecera
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -374,7 +371,6 @@ fun ProfileScreen(
 
                 Spacer(modifier = Modifier.height(52.dp))
 
-                // Nombre, usuario, rama y universidad
                 if (nombre.isNotBlank()) {
                     Text(
                         text = nombre,
@@ -422,7 +418,6 @@ fun ProfileScreen(
                 }
             }
 
-            // Avatar centrado sobre el borde inferior de la cabecera
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -485,7 +480,6 @@ fun ProfileScreen(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // Métricas limpias (Manzanas · Racha · Recordatorio)
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -561,7 +555,6 @@ fun ProfileScreen(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // Gráfica semanal
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -589,7 +582,6 @@ fun ProfileScreen(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // Notificaciones de valoraciones y favoritos recibidos
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -703,7 +695,6 @@ fun ProfileScreen(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // Mis archivos subidos
         Card(
             modifier = Modifier
                 .fillMaxWidth()

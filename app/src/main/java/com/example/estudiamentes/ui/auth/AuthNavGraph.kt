@@ -37,8 +37,9 @@ fun AuthNavGraph(
 
     LaunchedEffect(authState) {
         val state = authState
+        val currentRoute = navController.currentBackStackEntry?.destination?.route
 
-        if (state is AuthState.Success) {
+        if (state is AuthState.Success && currentRoute != AuthScreen.ForgotPassword.route && currentRoute != AuthScreen.ResetPassword.route) {
             val uid = FirebaseAuth.getInstance().currentUser?.uid
             if (state.perfilCompleto == true) {
                 authViewModel.consumeSuccess()
@@ -93,10 +94,12 @@ fun AuthNavGraph(
             LoginScreen(
                 authViewModel = authViewModel,
                 onNavigateToSignUp = {
+                    authViewModel.resetState()
                     onStartRegister()
                     navController.navigate(AuthScreen.SignUp.route)
                 },
                 onNavigateToForgotPassword = {
+                    authViewModel.resetState()
                     navController.navigate(AuthScreen.ForgotPassword.route)
                 }
             )
@@ -117,18 +120,19 @@ fun AuthNavGraph(
 
         composable(AuthScreen.ForgotPassword.route) {
             ForgotPasswordScreen(
+                authViewModel = authViewModel,
                 onNavigateToLogin = {
+                    authViewModel.resetState()
                     navController.popBackStack()
-                },
-                onNavigateToResetPassword = {
-                    navController.navigate(AuthScreen.ResetPassword.route)
                 }
             )
         }
 
         composable(AuthScreen.ResetPassword.route) {
             ResetPasswordScreen(
+                authViewModel = authViewModel,
                 onNavigateToLogin = {
+                    authViewModel.resetState()
                     navController.navigate(AuthScreen.Login.route) {
                         popUpTo(AuthScreen.Login.route) {
                             inclusive = true

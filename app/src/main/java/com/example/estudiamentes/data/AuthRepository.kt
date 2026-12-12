@@ -22,7 +22,7 @@ class AuthRepository {
     private fun traducirErrorFirebase(exception: Exception?): String {
         return when (exception) {
             is FirebaseAuthUserCollisionException ->
-                "Ya existe una cuenta con este correo usando otro método de inicio de sesión."
+                "Este correo ya está registrado con Google o contraseña. Inicia sesión con ese método primero."
             is FirebaseAuthInvalidCredentialsException ->
                 "El correo o la contraseña no son correctos."
             is FirebaseAuthInvalidUserException ->
@@ -43,6 +43,33 @@ class AuthRepository {
         return user.providerData
             .map { it.providerId }
             .firstOrNull { it == "google.com" || it == "facebook.com" }
+    }
+
+    fun sendPasswordResetEmail(
+        email: String,
+        onResult: (Boolean, String?) -> Unit
+    ) {
+        firebaseAuth.sendPasswordResetEmail(email.trim())
+            .addOnSuccessListener {
+                onResult(true, null)
+            }
+            .addOnFailureListener { e ->
+                onResult(false, traducirErrorFirebase(e))
+            }
+    }
+
+    fun confirmPasswordReset(
+        oobCode: String,
+        newPassword: String,
+        onResult: (Boolean, String?) -> Unit
+    ) {
+        firebaseAuth.confirmPasswordReset(oobCode.trim(), newPassword)
+            .addOnSuccessListener {
+                onResult(true, null)
+            }
+            .addOnFailureListener { e ->
+                onResult(false, traducirErrorFirebase(e))
+            }
     }
 
     fun eliminarCuentaConEmailYPassword(
@@ -189,6 +216,19 @@ class AuthRepository {
         credential: AuthCredential,
         onResult: (Boolean, Boolean?, String?) -> Unit
     ) {
+        val currentUser = firebaseAuth.currentUser
+        if (currentUser != null) {
+            currentUser.linkWithCredential(credential)
+                .addOnSuccessListener { authResult ->
+                    val user = authResult.user ?: currentUser
+                    verificarOCrearUsuarioSocial(user, onResult)
+                }
+                .addOnFailureListener { e ->
+                    onResult(false, null, traducirErrorFirebase(e))
+                }
+            return
+        }
+
         firebaseAuth.signInWithCredential(credential)
             .addOnCompleteListener { task ->
                 if (task.isSuccessful) {
