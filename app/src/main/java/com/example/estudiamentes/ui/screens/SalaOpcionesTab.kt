@@ -2,6 +2,7 @@ package com.example.estudiamentes.ui.screens
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,11 +16,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import kotlin.math.roundToInt
 
 @Composable
@@ -148,11 +153,16 @@ fun SalaOpcionesTab(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = EstudioColors.navy,
+                        unfocusedTextColor = EstudioColors.navy,
+                        disabledTextColor = EstudioColors.navy,
                         focusedBorderColor = EstudioColors.primary,
                         unfocusedBorderColor = EstudioColors.primarySoft,
+                        disabledBorderColor = EstudioColors.primarySoft,
                         focusedContainerColor = EstudioColors.sky,
                         unfocusedContainerColor = EstudioColors.sky,
-                        disabledContainerColor = EstudioColors.background
+                        disabledContainerColor = EstudioColors.sky,
+                        cursorColor = EstudioColors.primary
                     )
                 )
             }
@@ -204,7 +214,16 @@ fun SalaOpcionesTab(
                             enabled = esAdmin,
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.White,
-                                checkedTrackColor = EstudioColors.primary
+                                checkedTrackColor = EstudioColors.primary,
+                                checkedBorderColor = EstudioColors.primary,
+                                uncheckedThumbColor = Color.White,
+                                uncheckedTrackColor = EstudioColors.primarySoft,
+                                uncheckedBorderColor = EstudioColors.primary.copy(alpha = 0.35f),
+                                disabledCheckedThumbColor = Color.White,
+                                disabledCheckedTrackColor = EstudioColors.primary.copy(alpha = 0.5f),
+                                disabledUncheckedThumbColor = Color.White,
+                                disabledUncheckedTrackColor = EstudioColors.primarySoft,
+                                disabledUncheckedBorderColor = EstudioColors.primary.copy(alpha = 0.25f)
                             )
                         )
                     }
@@ -304,9 +323,10 @@ fun SalaOpcionesTab(
                     )
                 } else {
                     participantes.forEach { miembro ->
+                        val bitmap = remember(miembro.fotoUrl) { decodeSalaBase64Bitmap(miembro.fotoUrl) }
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = EstudioColors.background,
+                            color = EstudioColors.sky,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -318,15 +338,32 @@ fun SalaOpcionesTab(
                                 Box(
                                     modifier = Modifier
                                         .size(34.dp)
-                                        .background(miembro.colorAvatar, CircleShape),
+                                        .clip(CircleShape)
+                                        .background(miembro.colorAvatar),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = miembro.nombre.take(1).uppercase(),
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp
-                                    )
+                                    if (bitmap != null) {
+                                        Image(
+                                            bitmap = bitmap.asImageBitmap(),
+                                            contentDescription = "Foto de ${miembro.nombre}",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else if (!miembro.fotoUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = miembro.fotoUrl,
+                                            contentDescription = "Foto de ${miembro.nombre}",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else {
+                                        Text(
+                                            text = miembro.nombre.take(1).uppercase(),
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp
+                                        )
+                                    }
                                 }
 
                                 Spacer(modifier = Modifier.width(10.dp))
@@ -394,7 +431,7 @@ fun SalaOpcionesTab(
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = null,
-                        tint = if (hayCambiosPendientes) Color.White else EstudioColors.secondaryText,
+                        tint = if (hayCambiosPendientes) Color.White else EstudioColors.primary.copy(alpha = 0.65f),
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -402,7 +439,7 @@ fun SalaOpcionesTab(
                         text = "Confirmar cambios",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (hayCambiosPendientes) Color.White else EstudioColors.secondaryText
+                        color = if (hayCambiosPendientes) Color.White else EstudioColors.primary.copy(alpha = 0.65f)
                     )
                 }
             }

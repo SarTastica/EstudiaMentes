@@ -1,6 +1,10 @@
 package com.example.estudiamentes.ui.screens
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,10 +17,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.estudiamentes.data.registrarActividadGrupo
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -27,8 +35,20 @@ data class MensajeSala(
     val texto: String = "",
     val senderId: String = "",
     val senderName: String = "",
+    val senderPhotoUrl: String? = null,
     val timestamp: Long = 0L
 )
+
+internal fun decodeSalaBase64Bitmap(raw: String?): Bitmap? {
+    if (raw.isNullOrBlank() || raw.startsWith("http")) return null
+    return try {
+        val clean = raw.substringAfter("base64,", raw).replace("\\s".toRegex(), "")
+        val bytes = Base64.decode(clean, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    } catch (_: Exception) {
+        null
+    }
+}
 
 @Composable
 fun SalaChatTab(
@@ -43,18 +63,48 @@ fun SalaChatTab(
     var mensajes by remember { mutableStateOf<List<MensajeSala>>(emptyList()) }
     var textoMensaje by remember { mutableStateOf("") }
     var nombreUsuarioActual by remember { mutableStateOf("Tú") }
+    var fotoUsuarioActual by remember { mutableStateOf<String?>(null) }
+    val fotosPorUid = remember { mutableStateMapOf<String, String>() }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(currentUser?.uid) {
+    DisposableEffect(currentUser?.uid) {
         val uid = currentUser?.uid
-        if (uid != null) {
-            db.collection("users").document(uid).get()
-                .addOnSuccessListener { doc ->
-                    nombreUsuarioActual = doc.getString("name")
-                        ?: doc.getString("username")
+        if (uid == null) return@DisposableEffect onDispose {}
+
+        val userListener = db.collection("users").document(uid)
+            .addSnapshotListener { doc, _ ->
+                if (doc != null && doc.exists()) {
+                    nombreUsuarioActual = doc.getString("nombre")
+                        ?: doc.getString("name")
+                                ?: doc.getString("username")
                                 ?: currentUser.displayName
                                 ?: currentUser.email?.substringBefore("@")
                                 ?: "Tú"
+                    val foto = doc.getString("foto")
+                        ?: doc.getString("fotoUrl")
+                        ?: currentUser.photoUrl?.toString()
+                    fotoUsuarioActual = foto
+                    if (!foto.isNullOrBlank()) {
+                        fotosPorUid[uid] = foto
+                    }
+                }
+            }
+
+        onDispose { userListener.remove() }
+    }
+
+    LaunchedEffect(mensajes) {
+        val uidsSinFoto = mensajes.map { it.senderId }
+            .distinct()
+            .filter { it.isNotBlank() && !fotosPorUid.containsKey(it) }
+
+        uidsSinFoto.forEach { senderUid ->
+            db.collection("users").document(senderUid).get()
+                .addOnSuccessListener { doc ->
+                    val foto = doc.getString("foto") ?: doc.getString("fotoUrl")
+                    if (!foto.isNullOrBlank()) {
+                        fotosPorUid[senderUid] = foto
+                    }
                 }
         }
     }
@@ -142,8 +192,11 @@ fun SalaChatTab(
                 ) {
                     items(mensajes, key = { it.id }) { mensaje ->
                         val esMio = mensaje.senderId == currentUser?.uid
+                        val fotoActualizada = fotosPorUid[mensaje.senderId]
+                            ?: if (esMio) fotoUsuarioActual else mensaje.senderPhotoUrl
                         BurbujaMensajeItem(
                             mensaje = mensaje,
+                            fotoValue = fotoActualizada,
                             esMio = esMio
                         )
                     }
@@ -167,10 +220,12 @@ fun SalaChatTab(
                         onClick = {
                             val limpio = textoMensaje.trim()
                             if (limpio.isNotEmpty() && groupId.isNotBlank()) {
+                                val fotoSegura = fotoUsuarioActual?.takeIf { it.startsWith("http") }
                                 val nuevoMensaje = hashMapOf(
                                     "texto" to limpio,
                                     "senderId" to (currentUser?.uid ?: "anonimo"),
                                     "senderName" to nombreUsuarioActual,
+                                    "senderPhotoUrl" to fotoSegura,
                                     "timestamp" to System.currentTimeMillis()
                                 )
                                 textoMensaje = ""
@@ -200,6 +255,8 @@ fun SalaChatTab(
                 shape = RoundedCornerShape(50),
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = EstudioColors.navy,
+                    unfocusedTextColor = EstudioColors.navy,
                     focusedBorderColor = EstudioColors.primary,
                     unfocusedBorderColor = EstudioColors.primary.copy(alpha = 0.35f),
                     focusedContainerColor = Color.White,
@@ -214,6 +271,7 @@ fun SalaChatTab(
 @Composable
 private fun BurbujaMensajeItem(
     mensaje: MensajeSala,
+    fotoValue: String?,
     esMio: Boolean
 ) {
     val avatarColor = remember(mensaje.senderName) {
@@ -236,6 +294,7 @@ private fun BurbujaMensajeItem(
         if (!esMio) {
             AvatarChatCircle(
                 nombre = mensaje.senderName.ifBlank { "?" },
+                fotoValue = fotoValue,
                 color = avatarColor
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -275,6 +334,7 @@ private fun BurbujaMensajeItem(
             Spacer(modifier = Modifier.width(8.dp))
             AvatarChatCircle(
                 nombre = mensaje.senderName.ifBlank { "T" },
+                fotoValue = fotoValue,
                 color = EstudioColors.primary
             )
         }
@@ -284,20 +344,43 @@ private fun BurbujaMensajeItem(
 @Composable
 private fun AvatarChatCircle(
     nombre: String,
+    fotoValue: String?,
     color: Color
 ) {
+    val bitmap = remember(fotoValue) { decodeSalaBase64Bitmap(fotoValue) }
+
     Surface(
         modifier = Modifier.size(36.dp),
         shape = CircleShape,
         color = color
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = nombre.take(1).uppercase(),
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "Foto de $nombre",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape),
+                contentScale = ContentScale.Crop
             )
+        } else if (!fotoValue.isNullOrBlank()) {
+            AsyncImage(
+                model = fotoValue,
+                contentDescription = "Foto de $nombre",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = nombre.take(1).uppercase(),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
+            }
         }
     }
 }

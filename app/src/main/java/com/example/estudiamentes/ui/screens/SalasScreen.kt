@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.estudiamentes.data.limpiarSalasInactivas
@@ -223,6 +224,7 @@ fun SalasScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SalaCardItem(
     sala: SalaModel,
@@ -231,7 +233,9 @@ fun SalaCardItem(
     onSilenciarClick: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !isJoining) { onEntrarClick() },
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         shape = RoundedCornerShape(20.dp)
@@ -264,7 +268,9 @@ fun SalaCardItem(
                         text = sala.name.ifEmpty { "Grupo sin nombre" },
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextDark
+                        color = TextDark,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = if (sala.privado) "Sala Privada" else "Asignatura general",
@@ -282,14 +288,18 @@ fun SalaCardItem(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     if (sala.etiquetas.isNotEmpty()) {
                         sala.etiquetas.forEach { TagItem(it) }
                     } else {
@@ -305,9 +315,10 @@ fun SalaCardItem(
                     enabled = !isJoining,
                     colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
                     shape = RoundedCornerShape(50),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
                     modifier = Modifier.height(36.dp)
                 ) {
-                    Text("Entrar", color = Color.White, fontSize = 14.sp)
+                    Text("Entrar", color = Color.White, fontSize = 14.sp, maxLines = 1)
                 }
             }
         }
@@ -319,8 +330,15 @@ fun TagItem(text: String) {
     Box(
         modifier = Modifier
             .background(BlueLight, RoundedCornerShape(50))
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
-        Text(text = text, color = BluePrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            text = text,
+            color = BluePrimary,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

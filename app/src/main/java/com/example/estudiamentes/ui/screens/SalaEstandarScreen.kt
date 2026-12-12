@@ -24,18 +24,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.estudiamentes.data.EstudioTrackerRepository
 import com.example.estudiamentes.data.eliminarSalaCompleta
 import com.example.estudiamentes.data.registrarActividadGrupo
 import com.example.estudiamentes.data.salirDeGrupo
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.delay
 
 data class EstudianteEstudio(
     val uid: String,
     val nombre: String,
     val horas: Float,
     val colorAvatar: Color,
+    val fotoUrl: String? = null,
     val avatarResId: Int? = null,
     val isCurrentUser: Boolean = false
 )
@@ -66,8 +72,10 @@ fun SalaEstandarScreen(
     onOpcionesClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val db = remember { FirebaseFirestore.getInstance() }
     val auth = remember { FirebaseAuth.getInstance() }
+    val trackerRepository = remember { EstudioTrackerRepository() }
     val currentUserId = auth.currentUser?.uid ?: ""
     val prefsUnidas = remember { context.getSharedPreferences("salas_unidas", Context.MODE_PRIVATE) }
 
@@ -78,15 +86,100 @@ fun SalaEstandarScreen(
     var codigoInvitacion by remember { mutableStateOf("") }
     var capacidadMaxima by remember { mutableIntStateOf(8) }
     var esAdminReal by remember(esAdmin) { mutableStateOf(esAdmin) }
-    var listaEstudiantes by remember { mutableStateOf<List<EstudianteEstudio>>(emptyList()) }
+    var listaEstudiantesBase by remember { mutableStateOf<List<EstudianteEstudio>>(emptyList()) }
     var cargandoMiembros by remember { mutableStateOf(true) }
     var salaCargadaAlgunaVez by remember { mutableStateOf(false) }
+    var yaSalioDeSala by remember { mutableStateOf(false) }
+    val fotosUsuarios = remember { mutableStateMapOf<String, String>() }
+
+    var enPrimerPlano by remember { mutableStateOf(true) }
+    var segundosSinGuardar by remember { mutableLongStateOf(0L) }
+
+    val volcarTiempoSala = remember(groupId, currentUserId, tituloSala) {
+        {
+            val pendientes = segundosSinGuardar
+            if (pendientes > 0L && groupId.isNotBlank() && currentUserId.isNotBlank()) {
+                segundosSinGuardar = 0L
+                trackerRepository.registrarSesionEstudio(
+                    segundosEstudiados = pendientes,
+                    modo = "SALA",
+                    detalle = tituloSala,
+                    groupId = groupId
+                )
+            }
+        }
+    }
+
+    val listaEstudiantes = remember(listaEstudiantesBase, segundosSinGuardar, currentUserId) {
+        val horasExtra = segundosSinGuardar / 3600f
+        listaEstudiantesBase.map { est ->
+            if (est.uid == currentUserId && horasExtra > 0f) {
+                est.copy(horas = est.horas + horasExtra)
+            } else {
+                est
+            }
+        }.sortedByDescending { it.horas }
+    }
+
+    fun salirDePantallaUnaVez() {
+        if (!yaSalioDeSala) {
+            yaSalioDeSala = true
+            volcarTiempoSala()
+            onBack()
+        }
+    }
 
     fun quitarSalaDeLocal() {
         if (groupId.isBlank()) return
         val actuales = prefsUnidas.getStringSet("joined_ids", emptySet())?.toMutableSet() ?: mutableSetOf()
         actuales.remove(groupId)
         prefsUnidas.edit().putStringSet("joined_ids", actuales).apply()
+    }
+
+    DisposableEffect(lifecycleOwner, groupId) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> enPrimerPlano = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    enPrimerPlano = false
+                    volcarTiempoSala()
+                }
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            volcarTiempoSala()
+        }
+    }
+
+    LaunchedEffect(groupId, currentUserId, enPrimerPlano, yaSalioDeSala) {
+        if (groupId.isBlank() || currentUserId.isBlank() || !enPrimerPlano || yaSalioDeSala) return@LaunchedEffect
+        while (true) {
+            delay(1000L)
+            segundosSinGuardar += 1L
+            if (segundosSinGuardar >= 30L) {
+                volcarTiempoSala()
+            }
+        }
+    }
+
+    LaunchedEffect(listaEstudiantesBase.map { it.uid }) {
+        listaEstudiantesBase.forEach { est ->
+            if (est.uid.isNotBlank() && !fotosUsuarios.containsKey(est.uid)) {
+                db.collection("users").document(est.uid).get()
+                    .addOnSuccessListener { userDoc ->
+                        val foto = userDoc.getString("foto") ?: userDoc.getString("fotoUrl")
+                        if (!foto.isNullOrBlank()) {
+                            fotosUsuarios[est.uid] = foto
+                            listaEstudiantesBase = listaEstudiantesBase.map { item ->
+                                if (item.uid == est.uid) item.copy(fotoUrl = foto) else item
+                            }
+                        }
+                    }
+            }
+        }
     }
 
     DisposableEffect(groupId) {
@@ -106,7 +199,7 @@ fun SalaEstandarScreen(
                 if (salaCargadaAlgunaVez) {
                     quitarSalaDeLocal()
                     Toast.makeText(context, "La sala ha sido cerrada", Toast.LENGTH_SHORT).show()
-                    onBack()
+                    salirDePantallaUnaVez()
                 }
                 return@addSnapshotListener
             }
@@ -149,17 +242,21 @@ fun SalaEstandarScreen(
                     val uid = doc.getString("uid") ?: doc.id
                     val nombre = doc.getString("name") ?: "Estudiante"
                     val horas = (doc.getDouble("studyHours") ?: 0.0).toFloat()
+                    val fotoDoc = doc.getString("foto")
+                        ?: doc.getString("fotoUrl")
+                        ?: fotosUsuarios[uid]
 
                     EstudianteEstudio(
                         uid = uid,
                         nombre = nombre,
                         horas = horas,
                         colorAvatar = coloresPaleta[index % coloresPaleta.size],
+                        fotoUrl = fotoDoc,
                         isCurrentUser = uid == currentUserId
                     )
                 }.sortedByDescending { it.horas }
 
-                listaEstudiantes = miembros
+                listaEstudiantesBase = miembros
             }
 
         onDispose {
@@ -181,7 +278,7 @@ fun SalaEstandarScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = { salirDePantallaUnaVez() }) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Volver",
@@ -304,7 +401,7 @@ fun SalaEstandarScreen(
                         if (groupId.isNotBlank()) {
                             val groupRef = db.collection("groups").document(groupId)
 
-                            val expulsados = listaEstudiantes.filter { anterior ->
+                            val expulsados = listaEstudiantesBase.filter { anterior ->
                                 nuevaLista.none { actual -> actual.uid == anterior.uid }
                             }
                             expulsados.forEach { expulsado ->
@@ -327,22 +424,23 @@ fun SalaEstandarScreen(
                     },
                     onCerrarSala = {
                         if (groupId.isNotBlank()) {
+                            segundosSinGuardar = 0L
                             quitarSalaDeLocal()
                             if (esAdminReal) {
                                 eliminarSalaCompleta(
                                     groupId = groupId,
                                     codigo = codigoInvitacion,
-                                    onComplete = { onBack() }
+                                    onComplete = { salirDePantallaUnaVez() }
                                 )
                             } else if (currentUserId.isNotBlank()) {
                                 salirDeGrupo(
                                     groupId = groupId,
                                     uid = currentUserId,
-                                    onSuccess = { onBack() }
+                                    onSuccess = { salirDePantallaUnaVez() }
                                 )
                             }
                         } else {
-                            onBack()
+                            salirDePantallaUnaVez()
                         }
                     },
                     modifier = tabModifier

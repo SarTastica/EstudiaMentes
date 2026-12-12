@@ -1,4 +1,3 @@
-
 package com.example.estudiamentes.data
 
 import com.google.firebase.auth.FirebaseAuth
@@ -18,11 +17,12 @@ class EstudioTrackerRepository(
         segundosEstudiados: Long,
         modo: String,
         detalle: String = "",
+        groupId: String? = null,
         onComplete: ((Boolean) -> Unit)? = null
     ) {
         val uid = auth.currentUser?.uid
 
-        if (uid == null || segundosEstudiados < 10L) {
+        if (uid == null || segundosEstudiados <= 0L) {
             onComplete?.invoke(false)
             return
         }
@@ -41,6 +41,7 @@ class EstudioTrackerRepository(
             "horas" to horasExactas,
             "modo" to modo,
             "detalle" to detalle,
+            "groupId" to (groupId ?: ""),
             "fecha" to hoy,
             "timestamp" to System.currentTimeMillis()
         )
@@ -50,23 +51,18 @@ class EstudioTrackerRepository(
         userRef.collection("sesionesEstudio")
             .add(sesionData)
             .addOnSuccessListener {
-
-                // Actualizar estadísticas individuales
                 userRef.set(
                     mapOf(
-                        "segundosEstudioTotal" to
-                                FieldValue.increment(segundosEstudiados),
-
-                        "horasEstudioTotal" to
-                                FieldValue.increment(horasExactas),
-
+                        "segundosEstudioTotal" to FieldValue.increment(segundosEstudiados),
+                        "horasEstudioTotal" to FieldValue.increment(horasExactas),
                         "ultimaFechaEstudio" to hoy
                     ),
                     SetOptions.merge()
                 )
 
-                // Actualizar horas en todos los grupos
-                actualizarHorasEnSalas(uid, horasExactas)
+                if (!groupId.isNullOrBlank()) {
+                    actualizarHorasEnSala(uid, groupId, horasExactas)
+                }
 
                 onComplete?.invoke(true)
             }
@@ -75,34 +71,21 @@ class EstudioTrackerRepository(
             }
     }
 
-    private fun actualizarHorasEnSalas(
+    private fun actualizarHorasEnSala(
         uid: String,
-        horasAñadir: Double
+        groupId: String,
+        horasAnadir: Double
     ) {
-        db.collection("groups")
-            .whereArrayContains("memberIds", uid)
-            .get()
-            .addOnSuccessListener { snapshot ->
+        val miembroRef = db.collection("groups")
+            .document(groupId)
+            .collection("members")
+            .document(uid)
 
-                if (snapshot.isEmpty) return@addOnSuccessListener
-
-                val batch = db.batch()
-
-                for (grupo in snapshot.documents) {
-                    val miembroRef = grupo.reference
-                        .collection("members")
-                        .document(uid)
-
-                    batch.set(
-                        miembroRef,
-                        mapOf(
-                            "studyHours" to FieldValue.increment(horasAñadir)
-                        ),
-                        SetOptions.merge()
-                    )
-                }
-
-                batch.commit()
-            }
+        miembroRef.set(
+            mapOf(
+                "studyHours" to FieldValue.increment(horasAnadir)
+            ),
+            SetOptions.merge()
+        )
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -22,11 +23,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 
 @Composable
 fun SalaRankingTab(
@@ -152,7 +155,7 @@ fun SalaRankingTab(
                                             verticalArrangement = Arrangement.Bottom
                                         ) {
                                             Text(
-                                                text = "${formatearHoras(estudiante.horas)}",
+                                                text = formatearHoras(estudiante.horas),
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = if (estudiante.isCurrentUser) {
@@ -182,6 +185,7 @@ fun SalaRankingTab(
                                             Spacer(modifier = Modifier.height(7.dp))
 
                                             ProfileAvatar(
+                                                fotoUrl = estudiante.fotoUrl,
                                                 avatarResId = estudiante.avatarResId,
                                                 nombre = estudiante.nombre,
                                                 color = estudiante.colorAvatar
@@ -252,7 +256,6 @@ private fun calcularFaseArbol(horas: Float): Int {
     }
 }
 
-
 private fun formatearHoras(horas: Float): String {
     val segundos = (horas.coerceAtLeast(0f) * 3600).toLong()
     val h = segundos / 3600
@@ -267,13 +270,13 @@ private fun formatearHoras(horas: Float): String {
     }
 }
 
-
 @Composable
 private fun RankingBannerItem(
     posicion: Int,
     estudiante: EstudianteEstudio
 ) {
     val bannerColor = estudiante.colorAvatar.copy(alpha = 0.24f)
+    val bitmap = remember(estudiante.fotoUrl) { decodeSalaBase64Bitmap(estudiante.fotoUrl) }
 
     Box(
         modifier = Modifier
@@ -303,7 +306,25 @@ private fun RankingBannerItem(
                     shape = CircleShape,
                     color = estudiante.colorAvatar
                 ) {
-                    if (estudiante.avatarResId != null) {
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = "Foto de ${estudiante.nombre}",
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else if (!estudiante.fotoUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = estudiante.fotoUrl,
+                            contentDescription = "Foto de ${estudiante.nombre}",
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else if (estudiante.avatarResId != null) {
                         Image(
                             painter = painterResource(id = estudiante.avatarResId),
                             contentDescription = "Foto de ${estudiante.nombre}",
@@ -335,7 +356,7 @@ private fun RankingBannerItem(
                 )
 
                 Text(
-                    text = "${formatearHoras(estudiante.horas)}",
+                    text = formatearHoras(estudiante.horas),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = EstudioColors.navy
@@ -367,17 +388,38 @@ private fun RankingBannerItem(
 
 @Composable
 private fun ProfileAvatar(
+    fotoUrl: String?,
     avatarResId: Int?,
     nombre: String,
     color: Color
 ) {
+    val bitmap = remember(fotoUrl) { decodeSalaBase64Bitmap(fotoUrl) }
+
     Surface(
         modifier = Modifier.size(40.dp),
         shape = CircleShape,
         color = color.copy(alpha = 0.16f),
         shadowElevation = 1.dp
     ) {
-        if (avatarResId != null) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "Foto de perfil de $nombre",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape),
+                contentScale = ContentScale.Crop
+            )
+        } else if (!fotoUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = fotoUrl,
+                contentDescription = "Foto de perfil de $nombre",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape),
+                contentScale = ContentScale.Crop
+            )
+        } else if (avatarResId != null) {
             Image(
                 painter = painterResource(id = avatarResId),
                 contentDescription = "Foto de perfil de $nombre",

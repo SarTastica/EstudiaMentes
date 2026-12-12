@@ -131,7 +131,7 @@ fun CreateSalaScreen(
                 nombreSala = it
                 errorCreacion = null
             },
-            placeholder = { Text("Ej. Prácticas PAMN ULPGC") },
+            placeholder = { Text("Ej. Prácticas PAMN ULPGC", color = Color(0xFF9E9E9E)) },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             singleLine = true,
@@ -139,6 +139,8 @@ fun CreateSalaScreen(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = Color(0xFF333333),
                 unfocusedTextColor = Color(0xFF333333),
+                focusedContainerColor = Color.White,
+                unfocusedContainerColor = Color.White,
                 focusedBorderColor = Color(0xFF64B5F6),
                 unfocusedBorderColor = Color(0xFFBDBDBD),
                 cursorColor = Color(0xFF64B5F6)
@@ -286,6 +288,23 @@ fun CreateSalaScreen(
                     }
                 },
                 enabled = !creandoSala && (centroYaPuesto || etiquetasSeleccionadas.size < 2),
+                shape = RoundedCornerShape(12.dp),
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = Color.White,
+                    labelColor = Color(0xFF1E88E5),
+                    iconColor = Color(0xFF64B5F6),
+                    selectedContainerColor = Color.White,
+                    selectedLabelColor = Color(0xFF1E88E5),
+                    selectedLeadingIconColor = Color(0xFF42A5F5)
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = !creandoSala && (centroYaPuesto || etiquetasSeleccionadas.size < 2),
+                    selected = centroYaPuesto,
+                    borderColor = Color(0xFF90CAF9),
+                    selectedBorderColor = Color(0xFF42A5F5),
+                    borderWidth = 1.dp,
+                    selectedBorderWidth = 1.5.dp
+                ),
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.School,
@@ -312,7 +331,7 @@ fun CreateSalaScreen(
             OutlinedTextField(
                 value = etiquetaManual,
                 onValueChange = { if (it.length <= 45) etiquetaManual = it },
-                placeholder = { Text("Ej. 40983 PAMN o IES El Doctorado", fontSize = 13.sp) },
+                placeholder = { Text("Ej. 40983 PAMN o IES El Doctorado", fontSize = 13.sp, color = Color(0xFF9E9E9E)) },
                 singleLine = true,
                 enabled = !creandoSala && etiquetasSeleccionadas.size < 2,
                 modifier = Modifier.weight(1f),
@@ -320,8 +339,12 @@ fun CreateSalaScreen(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Color(0xFF333333),
                     unfocusedTextColor = Color(0xFF333333),
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White,
+                    disabledContainerColor = Color(0xFFF0F0F0),
                     focusedBorderColor = Color(0xFF64B5F6),
-                    unfocusedBorderColor = Color(0xFFBDBDBD)
+                    unfocusedBorderColor = Color(0xFFBDBDBD),
+                    disabledBorderColor = Color(0xFFE0E0E0)
                 )
             )
 
@@ -332,7 +355,10 @@ fun CreateSalaScreen(
                 },
                 enabled = !creandoSala && etiquetaManual.isNotBlank() && etiquetasSeleccionadas.size < 2,
                 shape = RoundedCornerShape(14.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFF64B5F6)),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = Color(0xFF64B5F6),
+                    disabledContainerColor = Color(0xFFBBDEFB)
+                ),
                 modifier = Modifier.size(52.dp)
             ) {
                 Icon(
@@ -357,6 +383,18 @@ fun CreateSalaScreen(
                     InputChip(
                         selected = true,
                         onClick = { if (!creandoSala) etiquetasSeleccionadas.remove(customTag) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = InputChipDefaults.inputChipColors(
+                            selectedContainerColor = Color.White,
+                            selectedLabelColor = Color(0xFF1E88E5),
+                            selectedTrailingIconColor = Color(0xFF42A5F5)
+                        ),
+                        border = InputChipDefaults.inputChipBorder(
+                            enabled = !creandoSala,
+                            selected = true,
+                            selectedBorderColor = Color(0xFF42A5F5),
+                            selectedBorderWidth = 1.5.dp
+                        ),
                         label = { Text(customTag, fontWeight = FontWeight.SemiBold) },
                         trailingIcon = {
                             Icon(
@@ -389,9 +427,34 @@ fun CreateSalaScreen(
                         }
                     },
                     enabled = !creandoSala && (seleccionada || etiquetasSeleccionadas.size < 2),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = Color.White,
+                        labelColor = Color(0xFF424242),
+                        disabledContainerColor = Color.White,
+                        disabledLabelColor = Color(0xFF9E9E9E),
+                        selectedContainerColor = Color.White,
+                        selectedLabelColor = Color(0xFF1E88E5),
+                        selectedLeadingIconColor = Color(0xFF42A5F5)
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = !creandoSala && (seleccionada || etiquetasSeleccionadas.size < 2),
+                        selected = seleccionada,
+                        borderColor = Color(0xFFBDBDBD),
+                        disabledBorderColor = Color(0xFFE0E0E0),
+                        selectedBorderColor = Color(0xFF42A5F5),
+                        borderWidth = 1.dp,
+                        selectedBorderWidth = 1.5.dp
+                    ),
                     label = { Text(etiqueta) },
                     leadingIcon = if (seleccionada) {
-                        { Icon(imageVector = Icons.Default.Check, contentDescription = "Seleccionada") }
+                        {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Seleccionada",
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     } else null
                 )
             }
