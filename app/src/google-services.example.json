@@ -1,8 +1,8 @@
 {
   "project_info": {
     "project_number": "000000000000",
-    "project_id": "tu-proyecto-firebase",
-    "storage_bucket": "tu-proyecto-firebase.firebasestorage.app"
+    "project_id": "estudiamentes-example",
+    "storage_bucket": "estudiamentes-example.firebasestorage.app"
   },
   "client": [
     {
@@ -12,25 +12,15 @@
           "package_name": "com.example.estudiamentes"
         }
       },
-      "oauth_client": [
-        {
-          "client_id": "000000000000-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
+      "oauth_client": [],
       "api_key": [
         {
-          "current_key": "TU_API_KEY_DE_FIREBASE_AQUI"
+          "current_key": "YOUR_FIREBASE_API_KEY"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "000000000000-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.apps.googleusercontent.com",
-              "client_type": 3
-            }
-          ]
+          "other_platform_oauth_client": []
         }
       }
     }
